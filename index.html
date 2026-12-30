@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="백강하가 만든 원스토어 원플레이(ONEplay) 웹게임 3종 — 글래스 젤리 드롭, 극성 스윙, 만지지 마! 냥.">
+<meta name="author" content="백강하">
+<title>백강하 게임 — 원플레이 웹게임 3종</title>
+<style>
+  :root{
+    --bg:#0f1020;
+    --bg2:#181a33;
+    --card:#1e2140;
+    --line:rgba(150,170,255,.16);
+    --ink:#eef1ff;
+    --sub:#a3aed4;
+    --gold:#ffd166;
+    --pink:#ff7d9c;
+    --blue:#5aa2ff;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{
+    min-height:100vh;
+    background:radial-gradient(1200px 600px at 50% -10%, #2a2f66 0%, var(--bg) 55%, #0a0b16 100%);
+    color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;
+    line-height:1.6;
+  }
+  main{max-width:860px;margin:0 auto;padding:48px 20px 64px;}
+  header{text-align:center;margin-bottom:32px;}
+  .badge{
+    display:inline-block;font-size:12px;letter-spacing:.08em;color:var(--gold);
+    border:1px solid rgba(255,209,102,.4);border-radius:999px;padding:3px 12px;margin-bottom:14px;
+  }
+  h1{font-size:28px;margin:0 0 8px;letter-spacing:-.02em;}
+  header p{margin:0;color:var(--sub);font-size:15px;}
+  .grid{display:grid;grid-template-columns:1fr;gap:16px;}
+  @media (min-width:680px){ .grid{grid-template-columns:repeat(3,1fr);} }
+  .card{
+    display:flex;flex-direction:column;gap:8px;
+    background:linear-gradient(180deg, rgba(255,255,255,.04), rgba(255,255,255,0));
+    background-color:var(--card);
+    border:1px solid var(--line);border-radius:18px;padding:20px 18px 18px;
+    text-decoration:none;color:inherit;
+    transition:transform .15s ease, border-color .15s ease;
+  }
+  .card:hover,.card:focus-visible{transform:translateY(-2px);border-color:rgba(150,170,255,.42);outline:none;}
+  .card .no{font-size:12px;color:var(--sub);letter-spacing:.1em;}
+  .card h2{font-size:17px;margin:0;letter-spacing:-.01em;}
+  .card .en{font-size:12px;color:var(--sub);}
+  .card p{margin:4px 0 0;font-size:14px;color:#cfd6f2;flex:1;}
+  .card .go{margin-top:10px;font-size:13px;font-weight:700;}
+  .g1 .go{color:#93dbff;} .g2 .go{color:var(--pink);} .g3 .go{color:var(--gold);}
+  footer{margin-top:36px;text-align:center;font-size:13px;color:var(--sub);}
+  footer a{color:#b7c3ee;text-decoration:underline;text-underline-offset:3px;}
+  footer .sep{margin:0 8px;opacity:.5;}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="badge">ONE store ONEplay · 웹게임</div>
+    <h1>백강하 게임</h1>
+    <p>원스토어 원플레이에서 만나는 AI 웹게임 3종 — 만든 사람 백강하</p>
+  </header>
+
+  <section class="grid" aria-label="게임 목록">
+    <a class="card g1" href="glass-jelly-drop/">
+      <span class="no">01 · 퍼즐</span>
+      <h2>글래스 젤리 드롭</h2>
+      <span class="en">Glass Jelly Drop</span>
+      <p>유리 젤리 구슬을 떨어뜨려 같은 것끼리 합치는 힐링 물리 퍼즐. 타이머 없이, 별가루 부활까지.</p>
+      <span class="go">플레이 →</span>
+    </a>
+
+    <a class="card g2" href="polarity-swing/">
+      <span class="no">02 · 아케이드</span>
+      <h2>극성 스윙</h2>
+      <span class="en">Polarity Swing</span>
+      <p>탭 한 번으로 구슬의 극성을 바꿔 자석에서 자석으로 튕겨 올라가는 원터치 등반 게임.</p>
+      <span class="go">플레이 →</span>
+    </a>
+
+    <a class="card g3" href="hands-off-human/">
+      <span class="no">03 · 아케이드</span>
+      <h2>만지지 마! 냥</h2>
+      <span class="en">Hands Off, Human!</span>
+      <p>츄르만 먹고 살고 싶은 뚱냥이를 집사 손길에서 지켜주는 아케이드 생존 게임.</p>
+      <span class="go">플레이 →</span>
+    </a>
+  </section>
+
+  <footer>
+    <span>제공자 백강하</span><span class="sep">·</span>
+    <a href="privacy-policy.html">개인정보처리방침</a>
+  </footer>
+</main>
+</body>
+</html>

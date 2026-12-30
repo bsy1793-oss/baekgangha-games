@@ -1,0 +1,2829 @@
+<!DOCTYPE html>
+<html lang="ko" data-wide>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#050a1c">
+<title>극성 스윙 — Polarity Swing (by 백강하)</title>
+<meta name="description" content="극성 스윙 — 한 번의 탭으로 구슬의 극성을 바꿔 자석에서 자석으로 튕겨 올라가는 아케이드 등반 게임. 만든 사람 백강하.">
+<meta name="author" content="백강하">
+<style>
+  /* 이 화면이 무엇일 수 있는가 — (1) 심해 자기장 수조, (2) 네온 자석 실험실, (3) 심우주 자기장 항로.
+     고른 것: 심우주 한가운데 세로로 뚫린 자기장 갱도.
+     바탕은 밤 네이비(#050a1c → #091332), N극은 네온 레드(#ff4267), S극은 네온 블루(#3f8dff), 별은 금빛(#ffd166).
+     자석마다 자기장 점선 원(인력권)이 떠 있고, 구슬은 그 안에서 극성에 따라 끌리거나 튕긴다. */
+  :root{
+    --bg:#050a1c;
+    --ink:#eef4ff;
+    --sub:#8ea4c9;
+    --dim:#7e93b8;
+    --red:#ff4267;
+    --blue:#3f8dff;
+    --gold:#ffd166;
+    --glass:rgba(9,18,42,.66);
+    --line:rgba(150,180,255,.22);
+    --x0:0px;
+    --shaft:390px;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  [hidden]{display:none !important;}
+  html,body{margin:0; padding:0; height:100%; overflow:hidden; overscroll-behavior:none; background:#040816;}
+  html{-webkit-text-size-adjust:100%;}
+  body{
+    font-family:Pretendard,-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;
+    color:var(--ink);
+    user-select:none; -webkit-user-select:none; -webkit-touch-callout:none;
+    touch-action:none;
+    line-height:1.3;
+  }
+  button{font:inherit; color:inherit;}
+
+  #app{position:fixed; inset:0; overflow:hidden; background:#040816;}
+  #game{position:absolute; inset:0; width:100%; height:100%; display:block; touch-action:none;}
+
+  /* ---------- 상단 HUD ---------- */
+  .hud{
+    position:absolute; top:0; left:var(--x0); width:var(--shaft); z-index:5;
+    display:flex; align-items:flex-start; justify-content:space-between; gap:8px;
+    padding:calc(8px + max(env(safe-area-inset-top), var(--ost-sa-top, 0px))) calc(14px + max(env(safe-area-inset-right), var(--ost-sa-right, 0px))) 0 calc(14px + max(env(safe-area-inset-left), var(--ost-sa-left, 0px)));
+    pointer-events:none; min-width:0;
+  }
+  .stats{display:flex; align-items:flex-start; gap:16px; min-width:0; flex:1 1 auto;}
+  .stat{display:flex; flex-direction:column; align-items:flex-start; min-width:0;}
+  .stat .lbl{font-size:11.5px; font-weight:700; letter-spacing:.08em; color:var(--sub); line-height:1.1;}
+  .stat strong{
+    font-family:Jua,Pretendard,system-ui,sans-serif; font-weight:400;
+    font-size:31px; line-height:1.08; letter-spacing:0; font-variant-numeric:tabular-nums;
+    white-space:nowrap;
+  }
+  #score{color:#f5f9ff; text-shadow:0 0 18px rgba(110,170,255,.5);}
+  #height{color:#ffe08a; text-shadow:0 0 18px rgba(255,185,80,.35);}
+  #height small{font-family:Pretendard,sans-serif; font-weight:800; font-size:15px; margin-left:1px; opacity:.9;}
+  .stat .sub{font-size:11.5px; color:var(--dim); white-space:nowrap; line-height:1.2; font-variant-numeric:tabular-nums;}
+  .stat .sub b{color:#c3d6f5; font-weight:700;}
+  .stat .sub small{font-size:10.5px; font-weight:700;}
+
+  .icon-btn{
+    pointer-events:auto; flex:0 0 auto;
+    width:44px; height:44px; padding:0; border-radius:14px;
+    border:1px solid var(--line); background:var(--glass); color:#d7e6ff;
+    display:grid; place-items:center; cursor:pointer;
+    -webkit-backdrop-filter:blur(8px); backdrop-filter:blur(8px);
+    transition:transform .12s ease, background .15s ease, color .15s ease;
+  }
+  .icon-btn:active{transform:scale(.93);}
+  .icon-btn svg{width:22px; height:22px; display:block;}
+  .icon-btn .ico-off{display:none;}
+  .icon-btn[aria-pressed="true"]{color:#8ea4c9; background:rgba(10,16,34,.5);}
+  .icon-btn[aria-pressed="true"] .ico-on{display:none;}
+  .icon-btn[aria-pressed="true"] .ico-off{display:block;}
+
+  /* ---------- 한 줄 힌트 ---------- */
+  .hint{
+    position:absolute; z-index:4; pointer-events:none;
+    left:calc(var(--x0) + var(--shaft) / 2);
+    top:calc(86px + max(env(safe-area-inset-top), var(--ost-sa-top, 0px)));
+    transform:translate(-50%, 0);
+    max-width:calc(100% - 20px);
+    padding:8px 14px; border-radius:999px;
+    border:1px solid rgba(150,185,255,.26);
+    background:rgba(8,17,40,.76);
+    -webkit-backdrop-filter:blur(8px); backdrop-filter:blur(8px);
+    font-size:13px; font-weight:700; color:#dce9ff; white-space:nowrap;
+    box-shadow:0 6px 24px rgba(0,0,0,.28);
+    transition:opacity .7s ease, transform .7s ease;
+  }
+  .hint.gone{opacity:0; transform:translate(-50%, -8px);}
+
+  /* ---------- 콤보 배지 ---------- */
+  .combo{
+    position:absolute; z-index:4; pointer-events:none;
+    left:calc(var(--x0) + var(--shaft) / 2);
+    top:calc(130px + max(env(safe-area-inset-top), var(--ost-sa-top, 0px)));
+    transform:translateX(-50%);
+    display:flex; align-items:center; gap:7px;
+    padding:6px 15px 10px; border-radius:999px;
+    background:rgba(40,25,6,.78);
+    border:1px solid rgba(255,209,102,.55);
+    box-shadow:0 0 26px rgba(255,170,60,.24), inset 0 0 12px rgba(255,190,80,.10);
+    white-space:nowrap;
+  }
+  .combo .cl{font-size:11px; font-weight:800; letter-spacing:.14em; color:#ffcf6b;}
+  .combo b{font-family:Jua,Pretendard,sans-serif; font-weight:400; font-size:22px; line-height:1; color:#fff3cf;}
+  .combo .cbar{position:absolute; left:15px; right:15px; bottom:4px; height:2.5px; border-radius:2px; background:rgba(255,220,140,.2); overflow:hidden; display:block;}
+  .combo u{display:block; height:100%; width:100%; border-radius:2px; background:linear-gradient(90deg,#ffd166,#ff9c4a); transform-origin:0 50%;}
+  .combo{transition:top .4s ease;}
+  .combo.tight{top:calc(82px + max(env(safe-area-inset-top), var(--ost-sa-top, 0px)));}
+  .combo.pop{animation:cpop .3s cubic-bezier(.2,1.7,.4,1);}
+  @keyframes cpop{0%{transform:translateX(-50%) scale(1);} 40%{transform:translateX(-50%) scale(1.16);} 100%{transform:translateX(-50%) scale(1);}}
+
+  /* ---------- 게임 오버 ---------- */
+  .over{
+    position:absolute; inset:0; z-index:10;
+    display:grid; place-items:center;
+    padding:calc(20px + max(env(safe-area-inset-top), var(--ost-sa-top, 0px))) 20px calc(20px + max(env(safe-area-inset-bottom), var(--ost-sa-bottom, 0px)));
+    background:radial-gradient(62% 52% at 50% 46%, rgba(24,48,104,.42), rgba(3,6,18,.84));
+    -webkit-backdrop-filter:blur(6px); backdrop-filter:blur(6px);
+    animation:fadeIn .25s ease;
+  }
+  @keyframes fadeIn{from{opacity:0;} to{opacity:1;}}
+  .card{
+    position:relative; width:min(342px, 100%);
+    padding:24px 20px 20px; border-radius:26px; text-align:center;
+    background:linear-gradient(180deg, rgba(21,34,70,.97), rgba(9,15,36,.98));
+    border:1px solid rgba(140,170,255,.28);
+    box-shadow:0 24px 70px rgba(0,0,0,.62), inset 0 1px 0 rgba(255,255,255,.06), 0 0 60px rgba(60,120,255,.10);
+    animation:cardIn .36s cubic-bezier(.2,1.35,.4,1);
+  }
+  @keyframes cardIn{from{transform:translateY(16px) scale(.94); opacity:0;} to{transform:none; opacity:1;}}
+  .rec{
+    position:absolute; top:-13px; left:50%; transform:translateX(-50%);
+    padding:4px 13px; border-radius:999px; white-space:nowrap;
+    font-size:12px; font-weight:800; letter-spacing:.04em; color:#201502;
+    background:linear-gradient(92deg,#ffd166,#ffb347);
+    box-shadow:0 4px 16px rgba(255,180,60,.45);
+    animation:recPulse 1.4s ease-in-out infinite;
+  }
+  @keyframes recPulse{0%,100%{transform:translateX(-50%) scale(1);} 50%{transform:translateX(-50%) scale(1.06);}}
+  .card h2{
+    margin:2px 0 2px; font-family:Jua,Pretendard,sans-serif; font-weight:400; font-size:36px; line-height:1.05;
+    background:linear-gradient(92deg,#ff7d97 0%, #ffb199 42%, #8fb9ff 100%);
+    -webkit-background-clip:text; background-clip:text; color:transparent;
+    filter:drop-shadow(0 0 14px rgba(120,150,255,.28));
+  }
+  .over-sub{margin:0 0 14px; font-size:12.5px; color:var(--sub);}
+  .final{
+    display:flex; flex-direction:column; align-items:center; gap:0;
+    padding:10px 8px 12px; margin-bottom:10px; border-radius:18px;
+    background:linear-gradient(180deg, rgba(255,255,255,.075), rgba(255,255,255,.025));
+    border:1px solid rgba(160,190,255,.14);
+  }
+  .final span{font-size:11.5px; font-weight:700; letter-spacing:.1em; color:var(--sub);}
+  .final strong{
+    font-family:Jua,Pretendard,sans-serif; font-weight:400; font-size:46px; line-height:1.1;
+    color:#f6faff; text-shadow:0 0 22px rgba(110,170,255,.45); font-variant-numeric:tabular-nums;
+  }
+  .grid{display:grid; grid-template-columns:1fr 1fr; gap:8px; margin:0 0 14px;}
+  .grid div{
+    padding:8px 8px 9px; border-radius:14px; text-align:left;
+    background:rgba(255,255,255,.045); border:1px solid rgba(160,190,255,.08);
+  }
+  .grid dt{font-size:11px; font-weight:700; color:var(--sub); letter-spacing:.03em;}
+  .grid dd{margin:1px 0 0; font-family:Jua,Pretendard,sans-serif; font-weight:400; font-size:19px; color:#eef4ff; font-variant-numeric:tabular-nums;}
+  .retry{
+    width:100%; height:56px; border:0; border-radius:17px; cursor:pointer;
+    font-family:Jua,Pretendard,sans-serif; font-weight:400; font-size:22px; letter-spacing:.01em;
+    color:#071023; background:linear-gradient(92deg,#ff7d97 0%, #ffc19e 50%, #8ab8ff 100%);
+    box-shadow:0 10px 26px rgba(120,130,255,.28), inset 0 1px 0 rgba(255,255,255,.5);
+    transition:transform .1s ease, filter .15s ease;
+    display:flex; align-items:center; justify-content:center; gap:8px;
+  }
+  .retry:active{transform:scale(.975); filter:brightness(1.06);}
+  .retry:focus-visible{outline:3px solid rgba(160,200,255,.85); outline-offset:2px;}
+  .icon-btn:focus-visible{outline:3px solid rgba(160,200,255,.85); outline-offset:2px;}
+  .card-credit{margin-top:11px; font-size:11px; font-weight:700; letter-spacing:.06em; color:rgba(142,164,201,.9);}
+
+  /* ---------- 크레딧 ---------- */
+  .credit{
+    position:absolute; z-index:4; pointer-events:none;
+    left:calc(var(--x0) + var(--shaft) / 2); bottom:calc(6px + max(env(safe-area-inset-bottom), var(--ost-sa-bottom, 0px)));
+    transform:translateX(-50%); white-space:nowrap;
+    font-size:10.5px; font-weight:700; letter-spacing:.06em; color:rgba(185,205,245,.55);
+    text-shadow:0 1px 6px rgba(0,0,0,.55);
+  }
+
+  /* ---------- 고도 구간 배너 ---------- */
+  .banner{
+    position:absolute; z-index:6; pointer-events:none;
+    left:calc(var(--x0) + var(--shaft) / 2);
+    top:calc(148px + max(env(safe-area-inset-top), var(--ost-sa-top, 0px)));
+    transform:translateX(-50%);
+    width:min(calc(var(--shaft) - 32px), 340px);
+    text-align:center; opacity:0;
+    --bc:255,214,110;
+  }
+  .banner.show{animation:bannerIn 2.6s cubic-bezier(.2,.9,.3,1) both;}
+  @keyframes bannerIn{
+    0%{opacity:0; transform:translateX(-50%) translateY(-12px) scale(.94);}
+    9%{opacity:1; transform:translateX(-50%) translateY(0) scale(1.03);}
+    16%{transform:translateX(-50%) translateY(0) scale(1);}
+    80%{opacity:1; transform:translateX(-50%) translateY(0) scale(1);}
+    100%{opacity:0; transform:translateX(-50%) translateY(-10px) scale(.985);}
+  }
+  .banner-card{
+    display:inline-flex; flex-direction:column; align-items:center; gap:2px;
+    max-width:100%; padding:9px 18px 10px; border-radius:18px;
+    background:linear-gradient(180deg, rgba(28,40,82,.92), rgba(10,17,42,.92));
+    border:1px solid rgba(var(--bc),.55);
+    box-shadow:0 12px 34px rgba(0,0,0,.45), 0 0 30px rgba(var(--bc),.22), inset 0 1px 0 rgba(255,255,255,.08);
+    -webkit-backdrop-filter:blur(8px); backdrop-filter:blur(8px);
+  }
+  .banner-title{
+    font-family:Jua,Pretendard,sans-serif; font-weight:400;
+    font-size:clamp(16px, 5.2vw, 22px); line-height:1.12; letter-spacing:.01em;
+    color:#fff7e0; text-shadow:0 0 16px rgba(var(--bc),.55);
+    white-space:nowrap; max-width:100%;
+  }
+  .banner-sub{
+    font-size:clamp(10.5px, 3vw, 12.5px); font-weight:700; color:#c9d9f7;
+    white-space:nowrap; max-width:100%;
+  }
+
+  @media (prefers-reduced-motion: reduce){
+    .card, .over, .rec, .combo.pop{animation:none;}
+    .banner.show{animation:none; opacity:1;}
+    .hint{transition:opacity .2s linear;}
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <canvas id="game" aria-label="극성 스윙 게임 화면"></canvas>
+
+  <header class="hud">
+    <div class="stats">
+      <div class="stat">
+        <span class="lbl">점수</span>
+        <strong id="score">0</strong>
+        <span class="sub">최고 <b id="best">0</b></span>
+      </div>
+      <div class="stat">
+        <span class="lbl">고도</span>
+        <strong><span id="height">0</span><small>m</small></strong>
+        <span class="sub">최고 <b id="bestHeight">0</b><small>m</small></span>
+      </div>
+    </div>
+    <button id="muteBtn" class="icon-btn" type="button" aria-label="소리 끄기" aria-pressed="false">
+      <svg class="ico-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M4 9.5h3.2L12 5.4v13.2l-4.8-4.1H4z" fill="currentColor" stroke="currentColor"></path>
+        <path d="M15.4 9.1a4.2 4.2 0 0 1 0 5.8"></path>
+        <path d="M18.1 6.6a7.6 7.6 0 0 1 0 10.8"></path>
+      </svg>
+      <svg class="ico-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M4 9.5h3.2L12 5.4v13.2l-4.8-4.1H4z" fill="currentColor" stroke="currentColor"></path>
+        <path d="M15.6 9.6l4.8 4.8M20.4 9.6l-4.8 4.8"></path>
+      </svg>
+    </button>
+  </header>
+
+  <div id="hint" class="hint">탭해서 극성 전환! 다르면 끌리고, 같으면 튕겨요</div>
+  <div id="credit" class="credit" aria-hidden="true">by 백강하</div>
+
+  <div id="combo" class="combo" hidden>
+    <span class="cl">COMBO</span><b id="comboVal">×2</b>
+    <i class="cbar"><u id="comboBar"></u></i>
+  </div>
+
+  <div id="banner" class="banner" role="status" aria-live="polite" hidden>
+    <div class="banner-card">
+      <strong class="banner-title" id="bannerTitle"></strong>
+      <span class="banner-sub" id="bannerSub"></span>
+    </div>
+  </div>
+
+  <div id="over" class="over" hidden>
+    <div class="card" role="dialog" aria-modal="true" aria-labelledby="overTitle">
+      <div class="rec" id="recBadge" hidden>신기록!</div>
+      <h2 id="overTitle">추락!</h2>
+      <p class="over-sub">자기장 사거리 밖으로 떨어졌어요</p>
+      <div class="final">
+        <span>최종 점수</span>
+        <strong id="finalScore">0</strong>
+      </div>
+      <dl class="grid">
+        <div><dt>최고 점수</dt><dd id="statBest">0</dd></div>
+        <div><dt>최고 고도</dt><dd id="statHeight">0m</dd></div>
+        <div><dt>최대 콤보</dt><dd id="statCombo">×0</dd></div>
+        <div><dt>이번 고도</dt><dd id="statRun">0m</dd></div>
+      </dl>
+      <button id="retryBtn" class="retry" type="button">다시 하기</button>
+      <div class="card-credit">by 백강하</div>
+    </div>
+  </div>
+</div>
+
+<script src="onestore-config.js"></script>
+<script src="onestore-bridge.js"></script>
+<script>
+(() => {
+'use strict';
+
+/* ============================================================
+   《극성 스윙 (POLARITY)》
+   물리 법칙 하나: 자석의 인력과 척력 — 다른 극은 끌리고, 같은 극은 밀어낸다.
+   · 탭(클릭 / Space) 한 번 = 내 구슬의 극성 N(빨강) ↔ S(파랑) 전환
+   · 반대 극 자석의 자기장에 들어가면 끌려가 표면을 돌며 가속(궤도)
+   · 위쪽에서 탭해 같은 극이 되면 → 척력으로 튕겨 올라간다
+   · 별(에너지 코어)을 먹으면 점수 + 콤보 + 순간 부스트
+   · 화면 아래로 추락하면 게임 오버
+   ============================================================ */
+
+/* ---------- helpers ---------- */
+const TAU = Math.PI * 2;
+const clamp = (v, a, b) => (v < a ? a : (v > b ? b : v));
+const rand = (a, b) => a + Math.random() * (b - a);
+const fmt = n => Math.round(n).toLocaleString('ko-KR');
+const deg = r => r * 180 / Math.PI;
+
+/* ---------- tunables (design px / s, design width 390) ---------- */
+const DW = 390;            // 설계 갱도 폭
+const DH = 780;            // 설계 기준 높이 (스케일 기준)
+const PR = 14;             // 구슬 반지름
+const GRAV = 820;          // 중력 가속도 기준값 (고도 배율은 gravAtD)
+const FLIP = 640;          // 극성 전환(척력) 순간 충격 속도
+const MAXSPEED = 1500;
+const VT_MIN_EASY = 76,  VT_MIN_HARD = 112;   // 궤도 최소 접선 속도(꼭대기에서 천천히 → 탭할 틈) 초반 76 → 후반 112
+const VT_MAX_EASY = 258, VT_MAX_HARD = 520;   // 궤도 최대 접선 속도 초반 258 → 후반 520
+const GRAV_EASY_MUL = 0.88, GRAV_HARD_MUL = 1.16;  // 중력 배율 초반 −12% → 후반 +16%
+const SPIRAL_TAU = 0.16;   // 자기장에 끌려 들어가는 시간 상수
+const PX_PER_M = 22;       // 22설계px = 1m
+const STAR_R = 11;
+const STAR_PICK = 30;      // 별 획득 여유 반경
+const STAR_BOOST = 130;    // 별 획득 순간 부스트 (자유 비행)
+const STAR_VT_BOOST = 55;  // 별 획득 순간 부스트 (궤도)
+const COMBO_TIME = 5;      // 콤보 유지 시간(초)
+const CUE_EASY_DEG = 38, CUE_HARD_DEG = 30;   // "지금!" 발사 창: 초반 수직 ±38° → 고도가 오르며 ±30°까지 좁아진다
+const CUE_NARROW_M = 220;  // 발사 창이 ±30°까지 좁아지는 고도(m)
+const CUE_MIN_DEPTH = 12;   // 예측 포집이라도 이보다 얄게 스치는 히트는 신호로 치지 않는다(경계 오차 방지)
+const CUE_MAX_T = 1.05;     // 발사 후 이 시간(초) 안에 포집되는 직선 궤적만 신호로 인정(오래 떠도는 비행은 제외)
+                            //  v4: 좌우 편차·간격이 커진 고도에서도 창 안의 정상 발사가 시신으로 인정되도록 0.9→1.05
+const REACH_MIN_DEPTH = 40; // 다음 자석 자기장 안으로 최소 이만큼(px) 깊이 들어가도록 생성에서 수학적으로 보장
+const REACH_DX_CAP = 300;   // 이동 자석 진폭을 포함한 최악 수평 거리 상한(px) — 넓어진 좌우 편차를 허용
+const REACH_MIN_GAP = 280;  // 도달 보장을 위해 줄일 수 있는 최소 수직 간격(px)
+const DEATH_BELOW_FRAC = 0.05; // 현재 화면 하단보다 이만큼(화면 높이 비율) 더 아래로 떨어지면 즉시 추락사
+const DEPART_DELAY = 0.5;   // 발사해 떠난 자석은 이 시간 동안만 이탈 척력을 주고 꺼진다(재포집 금지)
+const FOLLOW_FRAC = 0.54;  // 화면 아래에서 이 높이를 넘으면 카메라 추격(상승 방향으로만)
+const START_FRAC = 0.24;
+const START_Y = 120;       // 첫 자석 높이 = 시작 고도 0
+
+const POLE = {
+  '1':  { name: 'N', main: '#ff4267', lite: '#ffa6b8', dark: '#8d1231', rgb: '255,66,103' },
+  '-1': { name: 'S', main: '#3f8dff', lite: '#a6caff', dark: '#0f3192', rgb: '63,141,255' }
+};
+const REPEL = { name: '밀', main: '#a855f7', lite: '#e4ccff', dark: '#45188c', rgb: '168,85,247' };
+const GOLD = '255,214,110';
+const KIND_TAG = { small: '고속', move: '유영', flip: '점멸', pulse: '맥동', repel: '방해' };
+
+/* ---------- 고도 난이도 곡선 (v4) ----------
+   0~80m 완화 구역: 넉넉한 자기장(+18%) · 느긋한 궤도(접선 76~258) · 낮은 중력(−12%) · 넓은 '지금!' 창(±38°) ·
+   완만한 좌우 편차(±78) · 기믹 없음(기본 자석만).
+   80m 이상: 고도에 비례해 부드럽고 뚜렷하게 심화 — d = 1 − e^(−m/300) (500~800m까지 계속 어려워진다).
+   자기장 반경↓(−26%) · 자석 간격↑(+26%) · 궤도 접선 속도↑(최대 520+) · 중력↑(+16%) ·
+   좌우 편차·유영 진폭 확대(지그재그↑) · 특수 기믹 비율·속도↑.
+   고도별 기믹: 80m+ 소형(고속) · 130m+ 유영 · 190m+ 점멸 · 260m+ 맥동 · 330m+ 방해(밀어내는) 자석.
+   '지금!' 발사 창은 ±38°에서 220m+ ±30°까지 좁아지고, 힌트는 250m+ 옅어지다 350m+ 완전히 사라진다(순수 감각 구간). */
+const DIFF_SCALE_M = 300;
+const GAP_EASY_MIN = 300, GAP_EASY_MAX = 360;   // 초반 기본 간격 범위(px)
+const GAP_SCALE_MAX = 1.26;     // 자석 간격 최대 +26%
+const FIELD_EASY_MUL = 1.18;    // 초반 자기장 반경 +18%
+const FIELD_HARD_MUL = 0.72;    // 후반 자기장 반경 최대 −28% (하한 FIELD_MIN)
+const FIELD_MIN = 140;          // 일반 자기장 반경 하한(설계 px)
+const SMALL_FIELD_MIN = 100;    // 소형 자석 자기장 반경 하한
+const SMALL_FROM_M = 80;        // 소형(고속) 자석 등장 고도
+const MOVE_FROM_M = 130;        // 유영(좌우 왕복) 자석 등장 고도
+const FLIP_FROM_M = 190;        // 점멸(극성 전환) 자석 등장 고도
+const PULSE_FROM_M = 260;       // 맥동(자기장 호흡) 자석 등장 고도
+const REPEL_FROM_M = 330;       // 방해(같은 극으로 밀어내는) 자석 등장 고도
+const HINT_FADE_START_M = 250;  // '지금!' 힌트가 옅어지기 시작
+const HINT_GONE_M = 350;        // 350m+ 힌트 완전 소멸
+const FLIP_WARN_MAX = 1.2, FLIP_WARN_MIN = 0.8;   // 점멸 전환 경고 시간(고도 오를수록 1.2→0.8초)
+const FLIP_PERIOD_MIN = 4.4, FLIP_PERIOD_MAX = 5.6;
+/* 좌우 편차: 초반은 완만(±78) → 고도가 오를수록 크게(±190). 지그재그(직전 자석 반대쪽으로 꺾기) 비중도 고도 따라↑ */
+const XOFF_EASY = 78, XOFF_HARD = 190;
+const ZIG_BASE = 0.5, ZIG_GAIN = 0.30;
+/* 유영 자석 왕복 진폭: 기존 36~58 → 62~88(× 고도 배율), 도달 보장을 위해 이 밑으로는 줄이지 않는다 */
+const MOVE_AMP_EASY_MIN = 62, MOVE_AMP_EASY_MAX = 88;
+const MOVE_AMP_MIN = 24;
+const PRISM = ['120,235,255', '255,120,235', '255,214,110', '255,255,255'];
+
+const BANDS = [
+  { m: 80,   title: '80m 돌파 · 소형 고속 자석', sub: '작고 빠르게 도는 자석이 등장해요',  accent: '110,190,255' },
+  { m: 130,  title: '130m 돌파 · 유영 자석',     sub: '좌우로 크게 움직이는 자석이 등장해요', accent: '255,214,110' },
+  { m: 190,  title: '190m 돌파 · 점멸 자석',     sub: '극성이 뒤집히는 자석이 등장해요',   accent: '255,170,90'  },
+  { m: 260,  title: '260m 돌파 · 맥동 자석',     sub: '자기장이 숨쉬듯 커졌다 줄어요',     accent: '120,255,200' },
+  { m: 330,  title: '330m 돌파 · 방해 자석',     sub: '경로를 밀어내는 방해 자석이 등장!', accent: '190,120,255' },
+  { m: 350,  title: '350m 돌파 · 감각 구간',     sub: '이제 발사 힌트 없이 — 순수 감각!', accent: '255,120,200' },
+  { m: 400,  title: '400m 돌파 · 극한 자기장!',  sub: '자기장이 한껏 조여들었어요',        accent: '255,120,200' },
+  { m: 550,  title: '550m 돌파 · 심층 자기권!',  sub: '여기까지 오면 진짜 고수',           accent: '200,140,255' },
+  { m: 800,  title: '800m 돌파 · 자기권 심부!',  sub: '전설의 영역이 보여요',              accent: '255,200,110' },
+  { m: 1200, title: '1200m 돌파 · 전설의 고도!', sub: '상상을 넘은 등반!',                 accent: '255,235,150' }
+];
+
+/* 고도에 따른 배경 분위기(위→중→아래 3색 그라디언트 + 성운 2색) — 미세하게만 바뀐다 */
+const ATMO = [
+  { m: 0,    top: [6, 12, 32],  mid: [9, 19, 50],   bot: [4, 9, 22],   n1: [60, 110, 255], n2: [120, 60, 220],  na: 0.11 },
+  { m: 100,  top: [7, 13, 40],  mid: [11, 21, 60],  bot: [5, 10, 26],  n1: [64, 150, 255], n2: [90, 90, 235],   na: 0.12 },
+  { m: 180,  top: [10, 12, 44], mid: [16, 19, 66],  bot: [7, 8, 28],   n1: [120, 115, 255], n2: [175, 85, 225], na: 0.13 },
+  { m: 350,  top: [15, 10, 44], mid: [26, 16, 62],  bot: [10, 6, 26],  n1: [215, 95, 195], n2: [125, 75, 250],  na: 0.14 },
+  { m: 500,  top: [20, 11, 36], mid: [34, 17, 50],  bot: [12, 6, 20],  n1: [250, 125, 95], n2: [205, 65, 145],  na: 0.15 },
+  { m: 800,  top: [24, 16, 18], mid: [40, 24, 24],  bot: [14, 8, 10],  n1: [255, 190, 96], n2: [250, 110, 70],  na: 0.16 },
+  { m: 1200, top: [28, 22, 12], mid: [48, 34, 18],  bot: [16, 11, 8],  n1: [255, 228, 150], n2: [255, 150, 80], na: 0.17 }
+];
+
+const LS = {
+  best: 'polarity_best',
+  height: 'polarity_max_height',
+  combo: 'polarity_max_combo',
+  muted: 'polarity_muted'
+};
+
+/* ---------- DOM ---------- */
+const app = document.getElementById('app');
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const scoreEl = document.getElementById('score');
+const bestEl = document.getElementById('best');
+const heightEl = document.getElementById('height');
+const bestHeightEl = document.getElementById('bestHeight');
+const muteBtn = document.getElementById('muteBtn');
+const hintEl = document.getElementById('hint');
+const comboEl = document.getElementById('combo');
+const comboVal = document.getElementById('comboVal');
+const comboBar = document.getElementById('comboBar');
+const overEl = document.getElementById('over');
+const recBadge = document.getElementById('recBadge');
+const finalScoreEl = document.getElementById('finalScore');
+const statBestEl = document.getElementById('statBest');
+const statHeightEl = document.getElementById('statHeight');
+const statComboEl = document.getElementById('statCombo');
+const statRunEl = document.getElementById('statRun');
+const retryBtn = document.getElementById('retryBtn');
+const bannerEl = document.getElementById('banner');
+const bannerTitle = document.getElementById('bannerTitle');
+const bannerSub = document.getElementById('bannerSub');
+
+/* ---------- persisted records ---------- */
+let best = 0, bestHeightM = 0, savedCombo = 0, muted = false;
+let sdkSilent = false;   // ONE store ringerSilent(단말 무음 모드) — 사용자 음소거와 별개로 소리만 막는다
+
+function loadState(){
+  try{
+    const b = parseInt(localStorage.getItem(LS.best), 10); if(Number.isFinite(b) && b > 0) best = b;
+    const h = parseInt(localStorage.getItem(LS.height), 10); if(Number.isFinite(h) && h > 0) bestHeightM = h;
+    const c = parseInt(localStorage.getItem(LS.combo), 10); if(Number.isFinite(c) && c > 0) savedCombo = c;
+    muted = localStorage.getItem(LS.muted) === '1';
+  }catch(e){ /* 저장소를 못 쓰는 환경이면 기본값으로 둔다 */ }
+}
+function save(key, val){
+  try{ localStorage.setItem(key, String(val)); }catch(e){}
+}
+
+/* ---------- view / scale ---------- */
+let W = 0, H = 0, dpr = 1, S = 1, x0 = 0, viewH = 0;
+let bgStars = [];
+
+function resize(){
+  W = Math.max(1, window.innerWidth);
+  H = Math.max(1, window.innerHeight);
+  dpr = Math.min(window.devicePixelRatio || 1, 2);
+  canvas.width = Math.round(W * dpr);
+  canvas.height = Math.round(H * dpr);
+  canvas.style.width = W + 'px';
+  canvas.style.height = H + 'px';
+  S = Math.min(W / DW, H / DH);
+  x0 = (W - DW * S) / 2;
+  viewH = H / S;
+  app.style.setProperty('--x0', x0.toFixed(2) + 'px');
+  app.style.setProperty('--shaft', (DW * S).toFixed(2) + 'px');
+  buildBackdrop();
+  if(phase === 'playing'){
+    const follow = P.y - FOLLOW_FRAC * viewH;
+    if(follow > camY) camY = follow;
+  }
+  render();
+}
+
+function buildBackdrop(){
+  bgStars = [];
+  const n = Math.round(clamp((W * H) / 13000, 42, 150));
+  for(let i = 0; i < n; i++){
+    bgStars.push({
+      x: Math.random() * W,
+      y: Math.random() * H * 1.15,
+      r: rand(0.5, 1.7),
+      depth: rand(0.05, 0.32),
+      a: rand(0.22, 0.8),
+      tw: rand(0, TAU),
+      sp: rand(0.6, 2.2),
+      c: Math.random() < 0.22 ? '#b9d4ff' : (Math.random() < 0.22 ? '#ffd9e0' : '#e8f0ff')
+    });
+  }
+}
+
+const toX = wx => x0 + wx * S;
+const toY = wy => H - (wy - camY) * S;
+
+/* ---------- game state ---------- */
+let phase = 'playing';          // 'playing' | 'over'
+let pole = 1;                   // +1 = N(빨강), -1 = S(파랑)
+const P = { x: 0, y: 0, vx: 0, vy: 0 };
+let cap = null;                 // { m, r, th, dir, vt, r0, t0 }
+
+let magnets = [];
+let stars = [];
+let rings = [];
+let sparks = [];
+let texts = [];
+let trail = [];
+
+let camY = 0;
+let maxAltPx = 0, heightM = 0, starScore = 0;
+let combo = 0, comboT = 0, maxCombo = 0;
+let genY = 0, lastGenMagnet = null;
+let flashes = [];
+let orbFlash = 0, comboGlow = 0;
+let nextBand = 0, bannerBandM = 0, bannerTimer = 0;
+let spawnLog = [];
+let seenKinds = { small: false, move: false, flip: false, pulse: false };
+let lastKinds = [];             // 최근 생성된 기믹 종류(같은 기믹 3연속 방지·첫 등장 보장용)
+let lastOffSign = 0;            // 직전 자석이 출발 자석의 어느 쪽으로 붙었는가(+1 오른쪽 / −1 왼쪽) — 지그재그용
+
+let time = 0;
+let shake = 0;
+let hintDone = false;
+let launchCount = 0, captureCount = 0, bounceCount = 0;
+let lastImpulse = 0, lastLaunchVy = 0;
+let overT = 0, overShown = false;
+let runStartBest = 0, runStartHeight = 0;
+let engaged = false;
+let lastFlipT = -9;   // 이번 판에서 플레이어가 한 번이라도 탭했는가 (탭 전에는 기록을 저장하지 않는다)
+
+function getScore(){ return heightM + starScore; }
+
+/* ---------- 고도 난이도 헬퍼 ---------- */
+function altMof(y){ return Math.max(0, (y - START_Y) / PX_PER_M); }
+function diffAt(m){
+  if(m <= 0) return 0;
+  return 1 - Math.exp(-m / DIFF_SCALE_M);
+}
+function gravAtD(d){ return GRAV * (GRAV_EASY_MUL + (GRAV_HARD_MUL - GRAV_EASY_MUL) * d); }
+function gravNow(){ return gravAtD(diffAt(heightM)); }
+function vtBoundsFor(d){ return { min: VT_MIN_EASY + (VT_MIN_HARD - VT_MIN_EASY) * d, max: VT_MAX_EASY + (VT_MAX_HARD - VT_MAX_EASY) * d }; }
+function vtBoundsForMagnet(m, d){ const b = vtBoundsFor(d); const k = (m && m.vtMul) || 1; return { min: b.min * k, max: b.max * k }; }
+function fieldScaleAt(d){ return FIELD_EASY_MUL + (FIELD_HARD_MUL - FIELD_EASY_MUL) * d; }
+function cueHalfAngleAt(m){ return (CUE_EASY_DEG + (CUE_HARD_DEG - CUE_EASY_DEG) * clamp(m / CUE_NARROW_M, 0, 1)) * Math.PI / 180; }
+function hintAlphaAt(m){ if(m <= HINT_FADE_START_M) return 1; if(m >= HINT_GONE_M) return 0; return 1 - (m - HINT_FADE_START_M) / (HINT_GONE_M - HINT_FADE_START_M); }
+function atmoAt(m){
+  const A = ATMO;
+  let i = 0;
+  while(i < A.length - 2 && m >= A[i + 1].m) i++;
+  const a = A[i], b = A[i + 1];
+  const k = clamp((m - a.m) / (b.m - a.m), 0, 1);
+  const mx = (p, q) => [Math.round(p[0] + (q[0] - p[0]) * k), Math.round(p[1] + (q[1] - p[1]) * k), Math.round(p[2] + (q[2] - p[2]) * k)];
+  return { top: mx(a.top, b.top), mid: mx(a.mid, b.mid), bot: mx(a.bot, b.bot), n1: mx(a.n1, b.n1), n2: mx(a.n2, b.n2), na: a.na + (b.na - a.na) * k };
+}
+function flipWarn(m){ return m.kind === 'flip' && !(cap && cap.m === m) && m.flipT <= (m.warnS || FLIP_WARN_MAX); }
+
+/* ============================================================
+   Physics helpers
+   ============================================================ */
+function taper(d, fieldR){
+  const t = clamp((fieldR - d) / (fieldR * 0.45), 0, 1);
+  return t * t * (3 - 2 * t);
+}
+
+function captureBy(m, d){
+  /* 점멸 자석은 붙잡는 순간 기준 극성(basePole)으로 되돌린다.
+     점멸 자석이 뒤집힌 상태로 포집돼도 위층 자석과의 극성 사슬(basePole 교대)이 끊기지 않도록,
+     구슬 극성도 함께 맞춰 궤도 관계(서로 반대 극)를 유지한다.
+     또 궤도에 붙잡힌 동안에는 점멸 타이머가 멈추므로, 남은 시간이 짧으면(발사하자마자 뒤집혀
+     도로 붙잡히는 교착을 막기 위해) 경고 시간+여유로 다시 채운다. */
+  if(m.kind === 'flip'){
+    if(m.pole !== m.basePole){
+      m.pole = m.basePole;
+      fxRing(P.x, P.y, { r0: 8, r1: 68, dur: 0.34, rgb: POLE[m.pole].rgb, lw: 2.8, a: 0.75 });
+    }
+    if(m.flipT != null && m.flipT < (m.warnS || FLIP_WARN_MAX) + 0.6) m.flipT = (m.warnS || FLIP_WARN_MAX) + 0.6 + rand(0, 0.4);
+  }
+  if(pole !== -m.pole) pole = -m.pole;   // 궤도는 항상 '서로 반대 극' 관계
+  const dx = P.x - m.x, dy = P.y - m.y;
+  const th = Math.atan2(dy, dx);
+  const tx = -dy / d, ty = dx / d;
+  const vtS = P.vx * tx + P.vy * ty;
+  let dir;
+  if(Math.abs(vtS) >= 40) dir = vtS > 0 ? 1 : -1;
+  else dir = dx >= -1e-9 ? 1 : -1;
+  const vb = vtBoundsForMagnet(m, diffAt(heightM));
+  const vt = clamp(Math.abs(vtS), vb.min, vb.max);
+  cap = { m, r: d, th, dir, vt, r0: m.r + PR, t0: time, sparkT: 0 };
+  captureCount++;
+  pruneBelow(m);
+  fxRing(P.x, P.y, { r0: 6, r1: 50, dur: 0.32, rgb: POLE[m.pole].rgb, lw: 2.6, a: 0.7 });
+  sCapture();
+}
+
+/* 포집한 자석보다 아래에 있는 자석들은 이제 '지나온 자석'이다.
+   가장 가까운 1칸만 잠깐 반투명 잔상으로 남기고(곧 소멸) 나머지는 즉시 치운다.
+   → 빗나가 떨어져도 아래 자석이 다시 붙잡아 주지 않는다(진짜 추락). */
+function pruneBelow(m){
+  let nearest = null;
+  for(const o of magnets){
+    if(o === m) continue;
+    if(o.y < m.y - 1 && (!nearest || o.y > nearest.y)) nearest = o;
+  }
+  for(let i = magnets.length - 1; i >= 0; i--){
+    const o = magnets[i];
+    if(o === m) continue;
+    if(o.y < m.y - 1){
+      if(o === nearest){ if(o.active){ o.active = false; o.fadeT = 0.5; o.departT = 0; } }
+      else magnets.splice(i, 1);
+    }
+  }
+}
+
+/* 발사해 떠난 자석: 이탈 척력이 필요한 잠깐(0.5초)만 살아 있다가 꺼지고, 그 아래는 즉시 꺼진다.
+   → 위로 올라가다 빗나가면 다시 걸려 줄 자석이 없다 → 화면 아래로 추락해 게임 오버. */
+function armDeparture(src){
+  src.departT = DEPART_DELAY;
+  for(const o of magnets){
+    if(o === src) continue;
+    if(o.y < src.y - 1 && o.active){ o.active = false; o.fadeT = 0.45; o.departT = 0; }
+  }
+}
+
+/* ============================================================
+   발사 예측 — "지금!" 신호와 황금 발사 창
+   ============================================================
+   탭했을 때 벌어질 실제 비행(척력 발사 → 중력 + 같은 극 척력 → 반대 극 자기장에 포집)을
+   stepSim과 같은 순서·상수로 미리 적분한다.
+   → "지금!"은 정말 지금 탭하면 다음 자석에 붙는다는 뜻이고, 황금 아크는 수직 ±30° 창 안에서
+     실제로 통하는 발사 각도만 보여 준다. (통하는 각도가 없으면 아크가 그려지지 않는다) */
+function flipPoleAfter(s, t){
+  if(s.flipT === Infinity) return s.pole;
+  let po = s.pole, ft = s.flipT, tt = t;
+  while(tt >= ft){ tt -= ft; po = -po; ft = s.period; }
+  return po;
+}
+
+function predictLaunchAt(th, vtOverride){
+  const m = cap.m;
+  const vb = vtBoundsForMagnet(m, diffAt(heightM));
+  const g = gravNow();
+  const dir = cap.dir;
+  const vt = clamp(vtOverride == null ? cap.vt : vtOverride, vb.min, vb.max);
+  const cs = Math.cos(th), sn = Math.sin(th);
+  let x = m.x + cs * cap.r;
+  let y = m.y + sn * cap.r;
+  let vx = -sn * dir * vt + cs * FLIP;
+  let vy =  cs * dir * vt + sn * FLIP;
+  if(m.kind === 'move') vx += m.vx;
+  const ballPole = m.pole;                 // 탭 → 구슬 극성 = 자석 극성 → 척력 발사
+  const snap = [];
+  for(const mm of magnets){
+    if(!mm.active) continue;
+    snap.push({
+      kind: mm.kind || 'basic',
+      x: mm.x, y: mm.y, r: mm.r, fieldR: mm.fieldR, baseField: mm.baseField || mm.fieldR,
+      pulseAmp: mm.pulseAmp || 0, pulseW: mm.pulseW || 0, pulsePh: mm.pulsePh || 0,
+      power: mm.power,
+      amp: mm.kind === 'move' ? mm.amp : 0, baseX: mm.kind === 'move' ? mm.baseX : mm.x,
+      mw: mm.mw || 0, mt: mm.mt || 0, mph: mm.mph || 0,
+      pole: mm.pole,
+      // 발사하는 자석(점멸)은 발사 순간 타이머가 갱신돼 비행 중 뒤집히지 않는다 → 고정
+      flipT: (mm.kind === 'flip' && mm !== m) ? mm.flipT : Infinity, period: mm.period || 0,
+      // 발사 후: 출발 자석은 DEPART_DELAY 동안만 이탈 척력을 주고 꺼지며, 그 아래 자석은 즉시 꺼진다(stepSim과 동일)
+      isSrc: mm === m, belowSrc: mm.y < m.y - 1
+    });
+  }
+  const nearStars = [];
+  for(const s of stars){
+    // 비행 중 닿을 수 있는 넉넉한 범위(발사점 기준 아래 200 ~ 위 1200px, 좌우는 갱도 전체)
+    if(s.y > y - 200 && s.y < y + 1200 && Math.abs(s.x - x) < 420) nearStars.push({ x: s.x, y: s.y, gone: false });
+  }
+  const pickR = PR + STAR_R + STAR_PICK;
+  const pick2 = pickR * pickR;
+  const dt = 1 / 120;
+  let hit = null, hitT = 0, depth = -Infinity, hitX = 0, hitY = 0, hitVy = 0;
+  for(let i = 0; i < 300; i++){
+    const t1 = (i + 1) * dt;               // 이번 스텝이 끝난 뒤 시각(stepSim처럼 자석이 먼저 움직인다)
+    const magX = s => s.amp ? s.baseX + Math.sin((s.mt + t1) * s.mw + s.mph) * s.amp : s.x;
+    const fieldRAt = s => s.pulseAmp ? s.baseField * (1 + s.pulseAmp * Math.sin((s.mt + t1) * s.pulseW + s.pulsePh)) : s.fieldR;
+    const alive = s => !s.belowSrc && !(s.isSrc && t1 >= DEPART_DELAY);
+    let ax = 0, ay = -g;
+    for(const s of snap){
+      if(hit === s) continue;
+      if(!alive(s)) continue;
+      if(flipPoleAfter(s, t1) !== ballPole) continue;   // 같은 극만 척력
+      const mx = magX(s), fR = fieldRAt(s);
+      const dx = x - mx, dy = y - s.y;
+      const dd = Math.hypot(dx, dy) || 1e-6;
+      if(dd < fR){
+        const tt = taper(dd, fR);
+        const core = 0.55 * fR;
+        const prox = clamp(core / Math.max(dd, s.r), 1, 2);
+        const a = s.power * tt * prox;
+        ax += a * dx / dd; ay += a * dy / dd;
+      }
+    }
+    vx += ax * dt; vy += ay * dt;
+    const sp = Math.hypot(vx, vy);
+    if(sp > MAXSPEED){ vx *= MAXSPEED / sp; vy *= MAXSPEED / sp; }
+    x += vx * dt; y += vy * dt;
+    if(x < PR){ x = PR; if(vx < 0) vx = -vx * 0.6; }
+    if(x > DW - PR){ x = DW - PR; if(vx > 0) vx = -vx * 0.6; }
+    if(!hit){
+      // 반대 극 자기장에 들어가면 포집 (방해 자석은 포집되지 않는다)
+      for(const s of snap){
+        if(!alive(s)) continue;
+        if(s.kind === 'repel') continue;
+        if(flipPoleAfter(s, t1) === ballPole) continue;
+        const mx = magX(s), fR = fieldRAt(s);
+        const dd = Math.hypot(x - mx, y - s.y);
+        if(dd < fR && dd > 1){
+          hit = s; hitT = t1; hitX = mx; hitY = s.y; hitVy = vy;
+          depth = fR - dd;
+          break;
+        }
+      }
+    } else {
+      // 포집 뒤: 그 자기장에 얼마나 깊이 들어가는지 최대 침투 깊이를 잰다
+      const dd = Math.hypot(x - hitX, y - hitY);
+      const fRh = fieldRAt(hit);
+      if(fRh - dd > depth) depth = fRh - dd;
+      if(dd > fRh + 24 || t1 - hitT > 0.5) break;
+    }
+    if(!hit){
+      // 같은 극 자석 본체와의 탄성 반발
+      for(const s of snap){
+        if(!alive(s)) continue;
+        if(flipPoleAfter(s, t1) !== ballPole) continue;
+        const mx = magX(s);
+        const dx = x - mx, dy = y - s.y;
+        const dd = Math.hypot(dx, dy), rs = s.r + PR;
+        if(dd < rs && dd > 1e-6){
+          const nx = dx / dd, ny = dy / dd;
+          x = mx + nx * rs; y = s.y + ny * rs;
+          const vn = vx * nx + vy * ny;
+          if(vn < 0){ vx -= 1.9 * vn * nx; vy -= 1.9 * vn * ny; }
+        }
+      }
+      // 별 획득(자유 비행 중이면 위로 부스트)
+      for(const s of nearStars){
+        if(s.gone) continue;
+        const dx = x - s.x, dy = y - s.y;
+        if(dx * dx + dy * dy < pick2){ s.gone = true; vy += STAR_BOOST; }
+      }
+      if(vy < 0 && y < m.y - 90) break;
+    }
+  }
+  return { hit: !!hit, depth, t: hitT, hitY, hitVy };
+}
+
+let cueMemo = { key: '', val: false };
+function cueGood(r, m){
+  // 위쪽 자석에 '올라가면서' 짧은 시간 안에 제대로 들어가는 발사만 "지금!"
+  // (빗나가 떨어지다 극성이 바뀌어 걸리는 경우·경계를 스치는 불안정한 예측은 제외)
+  return !!(r && r.hit && r.t <= CUE_MAX_T && r.hitY > m.y + 40 && r.hitVy > 0 && r.depth >= CUE_MIN_DEPTH);
+}
+function cueActiveNow(){
+  if(!(cap && phase === 'playing')) return false;
+  const th = cap.th;
+  if(Math.abs(th - Math.PI / 2) > cueHalfAngleAt(heightM)) return false;   // 초반 ±38° → 220m+ ±30° 발사 창 밖
+  const key = time + '|' + th + '|' + cap.vt + '|' + (cap.m ? cap.m.x : 0);
+  if(cueMemo.key === key) return cueMemo.val;
+  const r = predictLaunchAt(th, null);
+  const val = cueGood(r, cap.m);
+  cueMemo = { key, val };
+  return val;
+}
+
+let zoneMemo = { m: null, t: -9, z: null };
+function sweetZone(c){
+  if(!c) return null;
+  if(zoneMemo.m === c.m && time - zoneMemo.t < 0.06) return zoneMemo.z;
+  let a0 = null, a1 = null;
+  const vb = vtBoundsForMagnet(c.m, diffAt(heightM));
+  const gN = gravNow();
+  const half = cueHalfAngleAt(heightM);
+  const N = 12;
+  for(let i = 0; i <= N; i++){
+    const th = Math.PI / 2 + (-half + 2 * half * i / N);
+    const dy = c.r * (Math.sin(th) - Math.sin(c.th));
+    const v2 = c.vt * c.vt - 2 * gN * dy;
+    const vtc = clamp(Math.sqrt(Math.max(0, v2)), vb.min, vb.max);
+    const r = predictLaunchAt(th, vtc);
+    if(cueGood(r, c.m)){ if(a0 === null) a0 = th; a1 = th; }
+  }
+  const z = a0 === null ? null : { a0, a1 };
+  zoneMemo = { m: c.m, t: time, z };
+  return z;
+}
+
+/* ---- 도달 보장 계산 (생성 클램프용) ----
+   수직 ±30° 창의 발사 각도·양방향·최소/최대 접선 속도로 가상의 다음 자석을 향해 날려 보고,
+   자기장 안에 들어가는 최대 깊이(px)를 잰다. src에서 (dxSigned, gap) 떨어진 가장 먼 위치 기준.
+   · srcFields: 출발 자석의 자기장 반경(맥동 자석이면 최소 반경 → 보수적)
+   · obstacles: 이 비행 구간에 놓인 방해 자석들(발사 구슬과 같은 극 → 척력) */
+function reachFlightDepth(sx, sy, sr, sFieldR, sPower, tx, ty, tFieldR, g, th, vt, dir, obstacles, ballPole){
+  const r0 = sr + PR;
+  const cs = Math.cos(th), sn = Math.sin(th);
+  let x = sx + cs * r0, y = sy + sn * r0;
+  let vx = -sn * dir * vt + cs * FLIP;
+  let vy =  cs * dir * vt + sn * FLIP;
+  let minD = Infinity;
+  const dt = 1 / 120;
+  for(let i = 0; i < 220; i++){
+    let ax = 0, ay = -g;
+    const dxs = x - sx, dys = y - sy;
+    const dds = Math.hypot(dxs, dys) || 1e-6;
+    if(dds < sFieldR){
+      const tt = taper(dds, sFieldR);
+      const core = 0.55 * sFieldR;
+      const prox = clamp(core / Math.max(dds, sr), 1, 2);
+      const a = sPower * tt * prox;
+      ax += a * dxs / dds; ay += a * dys / dds;
+    }
+    if(obstacles){
+      for(const o of obstacles){
+        if(o.pole !== ballPole) continue;
+        const dxo = x - o.x, dyo = y - o.y;
+        const ddo = Math.hypot(dxo, dyo) || 1e-6;
+        if(ddo < o.fieldR){
+          const tt = taper(ddo, o.fieldR);
+          const core = 0.55 * o.fieldR;
+          const prox = clamp(core / Math.max(ddo, o.r), 1, 2);
+          const a = o.power * tt * prox;
+          ax += a * dxo / ddo; ay += a * dyo / ddo;
+        }
+      }
+    }
+    const ddx = x - tx, ddy = y - ty;
+    const dd = Math.hypot(ddx, ddy);
+    if(dd < minD) minD = dd;
+    vx += ax * dt; vy += ay * dt;
+    const sp = Math.hypot(vx, vy);
+    if(sp > MAXSPEED){ vx *= MAXSPEED / sp; vy *= MAXSPEED / sp; }
+    x += vx * dt; y += vy * dt;
+    if(x < PR){ x = PR; if(vx < 0) vx = -vx * 0.6; }
+    if(x > DW - PR){ x = DW - PR; if(vx > 0) vx = -vx * 0.6; }
+    if(vy < 0 && y < sy - 70) break;
+  }
+  return tFieldR - minD;
+}
+function bandReachDepth(d, src, gap, dxSigned, tgtFieldR, obstacles){
+  const g = gravAtD(d);
+  const vb = vtBoundsForMagnet(src, d);
+  const srcField = src.fieldRMin || src.fieldR;
+  const tx = src.x + dxSigned, ty = src.y + gap;
+  let best = -Infinity;
+  for(let k = 0; k <= 12; k++){
+    const th = Math.PI / 2 + (-30 + k * 5) * Math.PI / 180;
+    for(let di = 0; di < 2; di++){
+      for(let vi = 0; vi < 2; vi++){
+        const dep = reachFlightDepth(src.x, src.y, src.r, srcField, src.power, tx, ty, tgtFieldR, g, th, vi ? vb.max : vb.min, di ? -1 : 1, obstacles, src.basePole);
+        if(dep > best) best = dep;
+      }
+    }
+  }
+  return best;
+}
+
+/* ============================================================
+   World generation
+   ============================================================ */
+function addMagnet(x, y, po, r, fieldR, power){
+  const m = { x, y, pole: po, basePole: po, r, fieldR, baseField: fieldR, fieldRMin: fieldR, vtMul: 1,
+    power, ph: rand(0, TAU), lastBounce: -9, kind: 'basic', vx: 0, active: true, fadeT: 0, departT: 0 };
+  magnets.push(m);
+  return m;
+}
+
+function addStarSafe(x, y){
+  x = clamp(x, 30, 360);
+  for(const m of magnets){
+    if(Math.hypot(x - m.x, y - m.y) < m.r + 32) return null;
+  }
+  for(const s of stars){
+    if(Math.hypot(x - s.x, y - s.y) < 44) return null;
+  }
+  const st = { x, y, r: STAR_R, ph: rand(0, TAU) };
+  stars.push(st);
+  return st;
+}
+function addStar(x, y){
+  const st = { x, y, r: STAR_R, ph: rand(0, TAU) };
+  stars.push(st);
+  return st;
+}
+
+/* 고도에 따른 기믹 선택: 고도가 오를수록 특수 자석의 비율이 높아지고,
+   각 기믹이 처음 등장하는 고도에서는 반드시 한 번은 보여 준다(첫 등장 보장).
+   같은 기믹이 3연속으로 나오지는 않는다. */
+function pickKind(aM, d){
+  if(aM >= SMALL_FROM_M && !seenKinds.small) return 'small';
+  if(aM >= MOVE_FROM_M && !seenKinds.move) return 'move';
+  if(aM >= FLIP_FROM_M && !seenKinds.flip) return 'flip';
+  if(aM >= PULSE_FROM_M && !seenKinds.pulse) return 'pulse';
+  const pool = [];
+  const add = (k, w) => { if(w > 0) pool.push({ k, w }); };
+  add('small', aM >= SMALL_FROM_M ? 0.24 + 0.26 * d : 0);
+  add('move',  aM >= MOVE_FROM_M  ? 0.22 + 0.26 * d : 0);
+  add('flip',  aM >= FLIP_FROM_M  ? 0.21 + 0.26 * d : 0);
+  add('pulse', aM >= PULSE_FROM_M ? 0.21 + 0.26 * d : 0);
+  const lk = lastKinds;
+  const banned = (lk.length >= 2 && lk[lk.length - 1] === lk[lk.length - 2]) ? lk[lk.length - 1] : null;
+  let total = 1 - 0.42 * d;            // 고도가 오를수록 기본 자석의 몫이 줄고 특수 기믹 비율이 늘어난다
+  for(const q of pool) if(q.k !== banned) total += q.w;
+  let r = Math.random() * total;
+  for(const q of pool){
+    if(q.k === banned) continue;
+    if(r < q.w) return q.k;
+    r -= q.w;
+  }
+  return 'basic';
+}
+
+/* 330m+ 방해 자석: 경로 옆에 '발사 구슬과 같은 극(밀어내는)' 자석을 놓는다.
+   후보 자리를 실제 발사 궤적 52개로 다시 검증해, 놓고 나서도 깊이 ≥ REACH_MIN_DEPTH인
+   발사 창이 남을 때만 배치한다 — 방해 자석이 '도달 불가'를 만들지 않는 불변식. */
+function tryPlaceRepel(p, m, dSrc){
+  const gap = m.y - p.y;
+  const r = rand(14, 17);
+  const fR = rand(80, 96);
+  const pw = rand(420, 620);
+  const pole = p.basePole;            // 발사 직후 구슬 극성 = 출발 자석 극성 → 같은 극 = 척력
+  const side0 = Math.random() < 0.5 ? -1 : 1;
+  const pAmp = p.kind === 'move' ? p.amp : 0;
+  const mAmp = m.kind === 'move' ? m.amp : 0;
+  const sgn = (m.x - p.x) >= 0 ? 1 : -1;
+  const dxFar = sgn * (Math.abs(m.x - p.x) + pAmp + mAmp);
+  // 비행 경로(출발 자석 → 도착 자석 직선) 옆 후보 자리들을 무작위 순서로 시도
+  const cands = [];
+  for(const frac of [0.45, 0.60, 0.52, 0.68]) for(const lat of [85, 105, 68, 122]) cands.push({ frac, lat });
+  for(let i = cands.length - 1; i > 0; i--){ const j = Math.floor(Math.random() * (i + 1)); const t = cands[i]; cands[i] = cands[j]; cands[j] = t; }
+  let tries = 0;
+  for(const c of cands){
+    if(++tries > 6) break;
+    for(const side of [side0, -side0]){
+      const xline = p.x + (m.x - p.x) * c.frac;
+      const xx = clamp(xline + side * c.lat, 45, DW - 45);
+      const yy = p.y + gap * c.frac;
+      if(Math.hypot(xx - p.x, yy - p.y) < p.fieldR * 0.9 + fR) continue;
+      if(Math.hypot(xx - m.x, yy - m.y) < m.fieldR + fR * 0.6) continue;
+      const obs = [{ x: xx, y: yy, r, fieldR: fR, power: pw, pole }];
+      if(bandReachDepth(dSrc, p, gap, dxFar, m.fieldRMin || m.fieldR, obs) < REACH_MIN_DEPTH) continue;
+      const rp = addMagnet(xx, yy, pole, r, fR, pw);
+      rp.kind = 'repel'; rp.baseField = fR; rp.fieldRMin = fR; rp.vtMul = 1;
+      return rp;
+    }
+  }
+  return null;
+}
+
+function spawnBand(){
+  const p = lastGenMagnet;
+  const d0 = diffAt(altMof(p.y + 300));
+  let gap = rand(GAP_EASY_MIN, GAP_EASY_MAX) * (1 + (GAP_SCALE_MAX - 1) * d0);
+  let y = p.y + gap;
+  let aM = altMof(y);
+  let d = diffAt(aM);
+  const kind = pickKind(aM, d);
+
+  // ---- 종류별 몸체·자기장 사양 ----
+  let r, baseField, power, vtMul = 1, amp = 0, mw = 0, mph = 0, pulseAmp = 0, pulseW = 0, pulsePh = 0;
+  if(kind === 'small'){
+    r = rand(14, 18);                              // 작고 날렵한 링
+    baseField = 112 + r * 1.4 + rand(0, 12);       // 131~157 (일반의 60% 수준)
+    power = 1120 + (r - 14) * 40;
+    vtMul = 1.12 + 0.16 * d;                       // 궤도 회전이 더 빠르다 (고도 따라 1.12→1.28)
+  } else if(kind === 'pulse'){
+    r = rand(22, 29);
+    baseField = 185 + r * 1.5 + rand(0, 10);       // 호흡하는 자기장의 기준 반경
+    power = 980 + (r - 22) * 28;
+    pulseAmp = rand(0.20, 0.28);                   // ±20~28% 숨쉬는 진폭
+    pulseW = rand(0.8, 1.2) * (0.9 + 0.35 * d);    // 호흡 각속도
+    pulsePh = rand(0, TAU);
+  } else {
+    r = rand(22, 30);
+    baseField = 165 + r * 1.6 + rand(0, 15);
+    power = 960 + (r - 22) * 28;
+  }
+
+  /* ---- 좌우 편차(좌우 스윙) ----
+     초반은 완만(±78)하게, 고도가 오를수록 크게(±190) — 크기 분포도 고도 따라 가장자리 쪽으로 치우친다.
+     직전 자석의 반대쪽으로 꺾는 '지그재그' 확률도 고도에 비례해 커져 화면 좌우를 크게 오가게 된다. */
+  const xRange = XOFF_EASY + (XOFF_HARD - XOFF_EASY) * d;
+  const gamma = 1 - 0.55 * d;
+  const u = rand(-1, 1);
+  let offSgn = u >= 0 ? 1 : -1;
+  if(lastOffSign !== 0 && Math.random() < ZIG_BASE + ZIG_GAIN * d) offSgn = -lastOffSign;
+  let x = clamp(p.x + offSgn * Math.pow(Math.abs(u), gamma) * xRange, 62, 328);
+  if(kind === 'move'){
+    amp = rand(MOVE_AMP_EASY_MIN, MOVE_AMP_EASY_MAX) * (0.86 + 0.34 * d);   // 왕복 진폭: 고도가 오를수록 더 크게
+    x = clamp(x, amp + r + 18, DW - amp - r - 18);
+    mw = rand(0.85, 1.25) * (0.9 + 0.55 * d);      // 이동 속도↑
+    mph = rand(0, TAU);
+  }
+
+  const fieldFloor = kind === 'small' ? SMALL_FIELD_MIN : FIELD_MIN;
+  const fieldBaseAt = yy => Math.max(fieldFloor, baseField * fieldScaleAt(diffAt(altMof(yy))));
+  // 목표 자석의 '가장 작았을 때' 자기장 반경(맥동 자석) — 이보다 작아질 일은 없다
+  const tgtFieldMinAt = yy => { const bf = fieldBaseAt(yy); return kind === 'pulse' ? bf * (1 - pulseAmp) : bf; };
+  const dSrc = diffAt(altMof(p.y) + 2);            // 발사 순간의 런 고도 ≈ 지금 자석 높이
+
+  /* ---- 도달 보장 클램프 (reachability clamp) ----
+     수직 ±30° 발사 창에서 다음 자기장 안으로 최소 REACH_MIN_DEPTH(40px) 이상 깊이 들어가도록
+     수직 간격 gap → 좌우 편차 x → (유영 자석이면) 진폭 amp 순으로 줄여 수학적으로 보장한다.
+     소형(고속)·맥동 자석도 같은 규칙으로 검증한다. */
+  const pAmp = p.kind === 'move' ? p.amp : 0;
+  const xLo = () => (kind === 'move' ? amp + r + 18 : 62);
+  const xHi = () => (kind === 'move' ? DW - amp - r - 18 : 328);
+  const dxFarAbs = () => Math.abs(x - p.x) + amp + pAmp;
+  if(dxFarAbs() > REACH_DX_CAP){
+    const sgn = (x - p.x) >= 0 ? 1 : -1;
+    x = clamp(x - sgn * (dxFarAbs() - REACH_DX_CAP), xLo(), xHi());
+  }
+  x = clamp(x, xLo(), xHi());
+  for(let guard = 0; guard < 320; guard++){
+    const sgn = (x - p.x) >= 0 ? 1 : -1;
+    const dxFar = sgn * dxFarAbs();
+    const tgtF = tgtFieldMinAt(p.y + gap);
+    if(bandReachDepth(dSrc, p, gap, dxFar, tgtF) >= REACH_MIN_DEPTH) break;
+    if(gap > REACH_MIN_GAP){ gap = Math.max(REACH_MIN_GAP, gap - 6); continue; }
+    let nx = x - sgn * 8;
+    if((nx - p.x) * sgn <= 0) nx = p.x;            // p.x를 넘어서면 정확히 p.x로
+    nx = clamp(nx, xLo(), xHi());
+    if(Math.abs(nx - x) > 0.5){ x = nx; continue; }
+    if(kind === 'move' && amp > MOVE_AMP_MIN){     // 좌우로 더 못 옮기면 유영 진폭을 줄인다
+      amp = Math.max(MOVE_AMP_MIN, amp - 4);
+      x = clamp(x, xLo(), xHi());
+      continue;
+    }
+    break;
+  }
+  if(Math.abs(x - p.x) > 1) lastOffSign = x > p.x ? 1 : -1;
+  y = p.y + gap;
+  aM = altMof(y);
+  d = diffAt(aM);
+  const fieldR = fieldBaseAt(y);
+
+  const m = addMagnet(x, y, -p.basePole, r, fieldR, power);
+  if(kind === 'small'){
+    m.kind = 'small'; m.vtMul = vtMul;
+  } else if(kind === 'move'){
+    m.kind = 'move'; m.baseX = x; m.amp = amp; m.mw = mw; m.mph = mph; m.mt = 0; m.vx = 0;
+  } else if(kind === 'flip'){
+    m.kind = 'flip';
+    m.warnS = clamp(FLIP_WARN_MAX - (FLIP_WARN_MAX - FLIP_WARN_MIN) * d, FLIP_WARN_MIN, FLIP_WARN_MAX);
+    m.period = rand(FLIP_PERIOD_MIN, FLIP_PERIOD_MAX) * (1 - 0.32 * d);
+    m.flipT = m.warnS + rand(0.2, Math.max(0.3, m.period - m.warnS));
+    m.flipFlash = 0; m.flipCount = 0;
+  } else if(kind === 'pulse'){
+    m.kind = 'pulse'; m.pulseAmp = pulseAmp; m.pulseW = pulseW; m.pulsePh = pulsePh; m.mt = 0;
+    m.baseField = fieldR; m.fieldRMin = fieldR * (1 - pulseAmp);
+    m.fieldR = fieldR * (1 + pulseAmp * Math.sin(pulsePh));
+  }
+  if(kind !== 'basic'){
+    seenKinds[kind] = true;
+    lastKinds.push(kind); if(lastKinds.length > 3) lastKinds.shift();
+  }
+  lastGenMagnet = m;
+  genY = y;
+
+  // 330m+ 방해 자석(경로를 밀어내는 같은 극) — 도달 가능성을 해치지 않을 때만
+  let repelPlaced = false;
+  if(aM >= REPEL_FROM_M && Math.random() < 0.28 + 0.30 * d){
+    repelPlaced = !!tryPlaceRepel(p, m, dSrc);
+  }
+
+  spawnLog.push({ altM: Math.round(aM * 10) / 10, gap: Math.round(gap), fieldR: Math.round(fieldR), fieldRMin: Math.round(tgtFieldMinAt(y)),
+    r: Math.round(r), kind, dxFar: Math.round(Math.abs(x - p.x) + amp + pAmp), repel: repelPlaced });
+  if(spawnLog.length > 120) spawnLog.shift();
+
+  // 궤도 꼭대기 별 (궤도를 돌면 자연히 먹는다)
+  const r0 = r + PR;
+  const a = rand(Math.PI * 0.38, Math.PI * 0.62);
+  addStarSafe(x + Math.cos(a) * (r0 + 24), y + Math.sin(a) * (r0 + 24));
+
+  // 발사 통로 위의 별 (가끔 3개 콤보 레인)
+  if(Math.random() < 0.34){
+    const bx = clamp(p.x + rand(-34, 34), 36, 354);
+    const by = p.y + rand(235, 285);
+    for(let i = 0; i < 3; i++) addStarSafe(bx + rand(-6, 6), by + i * 52);
+  } else {
+    addStarSafe(p.x + rand(-38, 38), p.y + rand(215, 330));
+  }
+
+  // 가끔 떠다니는 보너스 별
+  if(Math.random() < 0.55){
+    addStarSafe(rand(36, 354), rand(p.y + 120, y - 30));
+  }
+}
+
+function resetRun(){
+  magnets = []; stars = []; rings = []; sparks = []; texts = []; trail = []; flashes = [];
+  cap = null;
+  cueMemo.key = ''; zoneMemo.m = null; zoneMemo.t = -9; zoneMemo.z = null;
+  orbFlash = 0; comboGlow = 0; nextBand = 0; spawnLog = [];
+  seenKinds = { small: false, move: false, flip: false, pulse: false };
+  lastKinds = [];
+  lastOffSign = 0;
+  hideBanner();
+  pole = 1;
+  maxAltPx = 0; heightM = 0; starScore = 0;
+  combo = 0; comboT = 0; maxCombo = 0;
+  launchCount = 0; captureCount = 0; bounceCount = 0;
+  lastImpulse = 0; lastLaunchVy = 0;
+  overT = 0; overShown = false;
+  engaged = false;
+  lastFlipT = -9;
+  shake = 0; time = 0;
+
+  // ---- 손으로 배치한 첫 구간: 1초 만에 끌려가 튕겨 오르는 맛 ----
+  // (v4 완화 구역: 초반 자기장 +18% 배율에 맞춰 첫 두 자석도 넉넉하게 245/250 → 205/210 대비 +19%)
+  const m1 = addMagnet(195, 120, -1, 26, 245, 1080);      // S극(파랑) — 시작 구슬 N극과 반대 → 끌림
+  addStar(224, 292);
+  addStar(236, 404);
+  const m2 = addMagnet(235, 545, 1, 27, 250, 1100);       // N극(빨강) — 다음 차례
+  addStar(235, 545 + 41 + 18);                            // m2 궤도 꼭대기
+  addStar(287, 545);                                      // m2 궤도 오른쪽
+  lastGenMagnet = m2;
+  genY = m2.y;
+  lastOffSign = 1;                                        // m2는 m1의 오른쪽 → 다음 구간은 왼쪽으로 꺾는 지그재그
+
+  // 시작: m1 표면 위쪽 오른편(θ=40°)에서 반시계로 궤도 시작 → 첫 프레임부터 "지금!" 구간
+  const th0 = 40 * Math.PI / 180, r0i = m1.r + PR;
+  const vt0 = vtBoundsFor(0).min;                        // 초반 완화된 궤도 속도(76)
+  cap = { m: m1, r: r0i, th: th0, dir: 1, vt: vt0, r0: r0i, t0: 0, sparkT: 0 };
+  P.x = m1.x + Math.cos(th0) * r0i; P.y = m1.y + Math.sin(th0) * r0i;
+  P.vx = -Math.sin(th0) * vt0; P.vy = Math.cos(th0) * vt0;
+  camY = P.y - START_FRAC * viewH;
+
+  runStartBest = best;
+  runStartHeight = bestHeightM;
+
+  hintDone = false;
+  hintEl.classList.remove('gone');
+  comboEl.classList.remove('tight', 'pop');
+
+  while(genY < camY + viewH + 520) spawnBand();
+}
+
+/* 특수 자석 동작: 유영=좌우 사인 왕복, 점멸=주기적 극성 전환(고도 따라 1.2→0.8초 전 경고), 맥동=자기장 반경 호흡 */
+function stepMagnets(dt){
+  for(const m of magnets){
+    if(m.kind === 'move'){
+      m.mt += dt;
+      const ph = m.mt * m.mw + m.mph;
+      m.x = m.baseX + Math.sin(ph) * m.amp;
+      m.vx = Math.cos(ph) * m.amp * m.mw;
+    } else if(m.kind === 'pulse'){
+      m.mt += dt;
+      m.fieldR = m.baseField * (1 + m.pulseAmp * Math.sin(m.mt * m.pulseW + m.pulsePh));
+    } else if(m.kind === 'flip'){
+      if(m.flipFlash > 0) m.flipFlash = Math.max(0, m.flipFlash - dt);
+      if(cap && cap.m === m) continue;      // 궤도 중에는 극성을 고정해 불공정한 이탈을 막는다
+      m.flipT -= dt;
+      if(m.flipT <= 0){
+        m.pole = -m.pole;
+        m.flipT += m.period;
+        m.flipFlash = 0.4;
+        m.flipCount = (m.flipCount || 0) + 1;
+        fxRing(m.x, m.y, { r0: m.r + 2, r1: m.fieldR * 0.92, dur: 0.42, rgb: POLE[m.pole].rgb, lw: 2.8, a: 0.6 });
+        fxRing(m.x, m.y, { r0: m.r + 2, r1: m.r + 40, dur: 0.26, rgb: '255,236,180', lw: 2.4, a: 0.8 });
+        for(let k = 0; k < 8; k++){
+          const a = rand(0, TAU), v = rand(60, 170);
+          fxSpark(m.x, m.y, Math.cos(a) * v, Math.sin(a) * v, { life: rand(0.25, 0.45), rgb: POLE[m.pole].rgb, size: rand(1.6, 2.8) });
+        }
+        sFlipMagnet(m.pole);
+      }
+    }
+  }
+}
+
+/* ============================================================
+   Simulation step (fixed 1/120 s)
+   ============================================================ */
+function stepSim(dt){
+  if(phase !== 'playing') return;
+
+  comboT = Math.max(0, comboT - dt);
+  if(comboT <= 0 && combo > 0) combo = 0;
+
+  stepMagnets(dt);
+
+  if(cap){
+    /* --- 자기장에 끌려 들어가 자석 표면을 도는 궤도 --- */
+    const m = cap.m, r0 = cap.r0;
+    const vb = vtBoundsForMagnet(m, diffAt(heightM));
+    const gNow = gravNow();
+    if(cap.r > r0 + 0.3){
+      const k = 1 - Math.exp(-dt / SPIRAL_TAU);
+      const rn = cap.r + (r0 - cap.r) * k;
+      cap.vt = clamp(cap.vt * Math.sqrt(cap.r / rn), vb.min, vb.max);
+      cap.r = rn;
+    } else {
+      cap.r = r0;
+      // 중력의 접선 성분: 오르는 쪽은 느려지고, 내려오는 쪽은 빨라진다
+      cap.vt = clamp(cap.vt - gNow * cap.dir * Math.cos(cap.th) * dt, vb.min, vb.max);
+    }
+    cap.th += cap.dir * cap.vt / cap.r * dt;
+    if(cap.th > Math.PI) cap.th -= TAU; else if(cap.th < -Math.PI) cap.th += TAU;
+    P.x = m.x + Math.cos(cap.th) * cap.r;
+    P.y = m.y + Math.sin(cap.th) * cap.r;
+    P.vx = -Math.sin(cap.th) * cap.dir * cap.vt;
+    P.vy =  Math.cos(cap.th) * cap.dir * cap.vt;
+
+    cap.sparkT -= dt;
+    if(cap.sparkT <= 0){
+      cap.sparkT = 0.045;
+      const a = cap.th + rand(-0.25, 0.25);
+      fxSpark(m.x + Math.cos(a) * (cap.r + 5), m.y + Math.sin(a) * (cap.r + 5),
+        rand(-45, 45) - P.vy * 0.18, rand(-45, 45) + P.vx * 0.18,
+        { life: 0.38, rgb: POLE[m.pole].rgb, size: rand(1.2, 2.2) });
+    }
+  } else {
+    /* --- 자유 비행: 중력 + 같은 극 자기장의 척력 --- */
+    let ax = 0, ay = -gravNow();
+    for(const m of magnets){
+      if(!m.active) continue;
+      if(pole !== m.pole) continue;
+      const dx = P.x - m.x, dy = P.y - m.y;
+      const d = Math.hypot(dx, dy) || 1e-6;
+      if(d < m.fieldR){
+        const tt = taper(d, m.fieldR);
+        const core = 0.55 * m.fieldR;
+        const prox = clamp(core / Math.max(d, m.r), 1, 2);
+        const a = m.power * tt * prox;
+        ax += a * dx / d; ay += a * dy / d;
+      }
+    }
+    P.vx += ax * dt; P.vy += ay * dt;
+    const sp = Math.hypot(P.vx, P.vy);
+    if(sp > MAXSPEED){ P.vx *= MAXSPEED / sp; P.vy *= MAXSPEED / sp; }
+    P.x += P.vx * dt; P.y += P.vy * dt;
+
+    // 갱도 좌우 벽
+    if(P.x < PR){ P.x = PR; if(P.vx < 0) P.vx = -P.vx * 0.6; }
+    if(P.x > DW - PR){ P.x = DW - PR; if(P.vx > 0) P.vx = -P.vx * 0.6; }
+
+    // 반대 극 자기장에 들어가면 → 끌려가 궤도로
+    // (지나간·발사한 자석은 이미 꺼져 있고, 방해 자석은 애초에 포집되지 않는다 → 빗나가면 그대로 추락)
+    for(const m of magnets){
+      if(!m.active || m.kind === 'repel') continue;
+      if(pole === m.pole) continue;
+      const dx = P.x - m.x, dy = P.y - m.y;
+      const d = Math.hypot(dx, dy);
+      if(d < m.fieldR && d > 1){ captureBy(m, d); break; }
+    }
+
+    // 같은 극 자석 본체와 부딪히면 탄성 반발
+    if(!cap){
+      for(const m of magnets){
+        if(!m.active) continue;
+        if(pole !== m.pole) continue;
+        const dx = P.x - m.x, dy = P.y - m.y;
+        const d = Math.hypot(dx, dy), rs = m.r + PR;
+        if(d < rs && d > 1e-6){
+          const nx = dx / d, ny = dy / d;
+          P.x = m.x + nx * rs; P.y = m.y + ny * rs;
+          const vn = P.vx * nx + P.vy * ny;
+          if(vn < 0){
+            P.vx -= 1.9 * vn * nx; P.vy -= 1.9 * vn * ny;
+            if(time - m.lastBounce > 0.12){
+              m.lastBounce = time;
+              bounceCount++;
+              sBounce();
+              fxRing(P.x, P.y, { r0: 8, r1: 50, dur: 0.26, rgb: m.kind === 'repel' ? REPEL.rgb : POLE[m.pole].rgb, lw: 2.8, a: 0.65 });
+              shake = Math.max(shake, 3);
+            }
+          }
+        }
+      }
+    }
+  }
+
+  // 별 획득
+  const pickR = PR + STAR_R + STAR_PICK;
+  for(let i = stars.length - 1; i >= 0; i--){
+    const s = stars[i];
+    const dx = P.x - s.x, dy = P.y - s.y;
+    if(dx * dx + dy * dy < pickR * pickR) collectStar(i);
+  }
+
+  // 카메라: 오르는 만큼만 따라 올라간다(하강 추격 없음). 떨어지는 구슬은 화면 밖으로 그대로 낙하한다.
+  const follow = P.y - FOLLOW_FRAC * viewH;
+  if(follow > camY) camY = follow;
+
+  // 고도·점수
+  const alt = P.y - START_Y;
+  if(alt > maxAltPx) maxAltPx = alt;
+  const hm = Math.max(0, Math.floor(maxAltPx / PX_PER_M));
+  if(hm !== heightM){ heightM = hm; checkBands(); checkRecords(); }
+
+  // 추락 판정: 현재 화면 하단(약간 아래)까지 떨어지면 즉시 게임 오버.
+  // 발사해 떠난 자석과 그 아래 자석은 이미 꺼졌으므로 다시 붙잡아 주는 일은 없다.
+  if(P.y < camY - DEATH_BELOW_FRAC * viewH){ die(); return; }
+
+  // 위쪽 자기장 생성
+  while(genY < camY + viewH + 520) spawnBand();
+
+  // 자석 수명: 발사해 떠난 자석은 잠시 뒤 꺼지고(이탈 척력 뒤), 꺼진 자석은 반투명 잔상 뒤 사라진다.
+  for(let i = magnets.length - 1; i >= 0; i--){
+    const m = magnets[i];
+    if(m === (cap && cap.m)) continue;
+    if(m.active && m.departT > 0){
+      m.departT -= dt;
+      if(m.departT <= 0){ m.active = false; m.fadeT = 0.35; }
+    } else if(!m.active){
+      m.fadeT -= dt;
+      if(m.fadeT <= 0) magnets.splice(i, 1);
+    }
+  }
+  for(let i = stars.length - 1; i >= 0; i--){
+    if(stars[i].y < camY - 420) stars.splice(i, 1);
+  }
+}
+
+function collectStar(i){
+  const s = stars[i];
+  stars.splice(i, 1);
+  combo++;
+  comboT = COMBO_TIME;
+  if(combo > maxCombo) maxCombo = combo;
+  const pts = 10 * combo;
+  starScore += pts;
+  if(cap){
+    const vb = vtBoundsForMagnet(cap.m, diffAt(heightM));
+    cap.vt = Math.min(vb.max, cap.vt + STAR_VT_BOOST);
+  } else { P.vy += STAR_BOOST; }
+
+  const prism = combo >= 5;   // 콤보 ×5 이상 → 황금에서 시안/마젠타 프리즘 스파크로
+  orbFlash = Math.max(orbFlash, prism ? 0.36 : 0.26);
+
+  // 1) 황금 충격파 링 — 이중으로 확산
+  fxRing(s.x, s.y, { r0: 8, r1: prism ? 82 : 64, dur: prism ? 0.48 : 0.42, rgb: GOLD, lw: prism ? 4.6 : 4.0, a: 0.95 });
+  fxRing(s.x, s.y, { r0: 4, r1: prism ? 46 : 36, dur: 0.28, rgb: '255,246,214', lw: 2.2, a: 0.85, delay: 0.06 });
+  // 2) 방사형 별빛 스파크 파티클 10~16개 (절반은 사각별 모양)
+  const n = prism ? 14 + Math.floor(Math.random() * 3) : 10 + Math.floor(Math.random() * 4);
+  for(let k = 0; k < n; k++){
+    const a = (k / n) * TAU + rand(-0.16, 0.16);
+    const v = rand(120, 320) * (prism ? 1.18 : 1);
+    const star = (k % 2 === 0);
+    const col = prism ? PRISM[k % PRISM.length] : (k % 3 === 0 ? '255,242,190' : GOLD);
+    fxSpark(s.x, s.y, Math.cos(a) * v, Math.sin(a) * v, {
+      life: rand(0.42, 0.74), rgb: col, size: star ? rand(2.4, 3.8) : rand(1.8, 3.0),
+      star, spin: rand(-7, 7), rot: rand(0, TAU)
+    });
+  }
+  // 3) 별 위치 섬광
+  fxFlash(s.x, s.y, { dur: prism ? 0.36 : 0.3, rgb: prism ? '255,236,250' : '255,220,130', size: prism ? 78 : 60, a: prism ? 0.85 : 0.7 });
+  // 4) 플로팅 점수 텍스트 — 콤보 중이면 "+30 ×3!"처럼 합쳐서 띄운다
+  const label = combo >= 2 ? ('+' + pts + ' ×' + combo + '!') : ('+' + pts);
+  const tcol = prism ? (combo % 2 ? '#b9f2ff' : '#ffc2f4') : '#ffe38c';
+  fxText(s.x, s.y + 22, label, tcol, 17 + Math.min(7, combo), { glow: prism ? '150,235,255' : '255,200,80', pop: true });
+
+  sStar(combo);
+  comboPop();
+  checkRecords();
+}
+
+function checkRecords(){
+  if(!engaged) return;
+  const sc = getScore();
+  if(sc > best){ best = sc; save(LS.best, best); }
+  if(heightM > bestHeightM){ bestHeightM = heightM; save(LS.height, bestHeightM); }
+  if(maxCombo > savedCombo){ savedCombo = maxCombo; save(LS.combo, savedCombo); }
+}
+
+/* ============================================================
+   Input: 극성 전환 (탭 / 클릭 / Space)
+   ============================================================ */
+function flip(){
+  if(phase !== 'playing') return;
+  if(time - lastFlipT < 0.04) return;   // 한 프레임 안의 중복 입력(두 손가락 등) 방지
+  lastFlipT = time;
+  ensureAudio();
+  engaged = true;
+  pole = -pole;
+  let imp = 0, nx = 0, ny = 0;
+
+  if(cap){
+    const m = cap.m, th = cap.th, rel = cap;
+    cap = null;
+    P.x = m.x + Math.cos(th) * rel.r;
+    P.y = m.y + Math.sin(th) * rel.r;
+    P.vx = -Math.sin(th) * rel.dir * rel.vt;
+    P.vy =  Math.cos(th) * rel.dir * rel.vt;
+    if(m.kind === 'move') P.vx += m.vx;   // 유영 자석 위에서 튕겨 나갈 때 수평 속도를 일부 승계
+    if(pole === m.pole){
+      nx = Math.cos(th); ny = Math.sin(th);
+      imp = FLIP;
+      P.vx += nx * FLIP; P.vy += ny * FLIP;
+      // 점멸 자석에서 발사할 때는 타이머를 넉넉히 다시 채운다(이탈 중 뒤집혀 곧바로 재포집되는 것 방지)
+      if(m.kind === 'flip') m.flipT = Math.max(m.flipT, (m.warnS || FLIP_WARN_MAX) + 0.9);
+      // 발사해 떠난 자석: 잠시 뒤 꺼지고, 그 아래 자석은 즉시 꺼진다 → 빗나가면 그대로 추락
+      armDeparture(m);
+    }
+  } else {
+    for(const m of magnets){
+      if(!m.active) continue;
+      if(pole !== m.pole) continue;
+      const dx = P.x - m.x, dy = P.y - m.y;
+      const d = Math.hypot(dx, dy) || 1e-6;
+      if(d < m.fieldR){
+        const tt = taper(d, m.fieldR);
+        const im = FLIP * (0.30 + 0.70 * tt);
+        P.vx += dx / d * im; P.vy += dy / d * im;
+        if(im > imp){ imp = im; nx = dx / d; ny = dy / d; }
+      }
+    }
+  }
+
+  const rgb = POLE[pole].rgb;
+  // 극성 전환 펄스
+  fxRing(P.x, P.y, { r0: PR + 4, r1: PR + 30, dur: 0.26, rgb, lw: 3, a: 0.62 });
+  for(let k = 0; k < 7; k++){
+    const a = rand(0, TAU), v = rand(40, 150);
+    fxSpark(P.x, P.y, Math.cos(a) * v, Math.sin(a) * v, { life: 0.35, rgb, size: 2 });
+  }
+  sFlip();
+
+  if(imp > 0){
+    /* 척력 부스트! */
+    launchCount++;
+    lastImpulse = imp;
+    lastLaunchVy = P.vy;
+    const cx = P.x - nx * (PR + 4), cy = P.y - ny * (PR + 4);
+    fxRing(cx, cy, { r0: 12, r1: 124, dur: 0.52, rgb, lw: 4.5, a: 0.85 });
+    fxRing(cx, cy, { r0: 6, r1: 66, dur: 0.3, rgb, lw: 3, a: 0.7 });
+    const base = Math.atan2(ny, nx);
+    for(let k = 0; k < 14; k++){
+      const a = base + rand(-0.85, 0.85), v = rand(130, 430);
+      fxSpark(P.x, P.y, Math.cos(a) * v, Math.sin(a) * v, { life: rand(0.25, 0.55), rgb, size: rand(1.8, 3.4) });
+    }
+    const pw = clamp(imp / FLIP, 0.4, 1);
+    sLaunch(pw);
+    shake = Math.max(shake, 3 + 7 * pw);
+    if(P.vy >= 140 && !hintDone){
+      hintDone = true;
+      hintEl.classList.add('gone');
+      comboEl.classList.add('tight');
+    }
+  }
+  updateDom();
+}
+
+function onPointerDown(e){
+  if(e.target && e.target.closest && e.target.closest('button, .card, .over')) return;
+  if(phase === 'playing') flip();
+}
+
+window.addEventListener('pointerdown', onPointerDown, { passive: true });
+window.addEventListener('resize', resize);
+window.addEventListener('orientationchange', () => setTimeout(resize, 140));
+window.addEventListener('keydown', e => {
+  if(e.repeat) return;
+  if(e.target && e.target.closest && e.target.closest('button')) return;  // 포커스된 버튼은 버튼 자신이 처리
+  const k = e.code;
+  if(k === 'Space' || k === 'ArrowUp' || k === 'Enter'){
+    if(phase === 'playing'){
+      e.preventDefault();
+      flip();
+    } else if(phase === 'over' && overShown && (k === 'Space' || k === 'Enter')){
+      e.preventDefault();
+      requestRestart();
+    }
+  }
+});
+
+muteBtn.addEventListener('click', () => {
+  muted = !muted;
+  save(LS.muted, muted ? '1' : '0');
+  applyMutedUI();
+  if(!muted){ ensureAudio(); sFlip(); }
+  muteBtn.blur();
+});
+
+retryBtn.addEventListener('click', () => { retryBtn.blur(); requestRestart(); });
+
+/* "다시 하기" — ONE store 전면광고 지면이 설정돼 있으면 광고를 본 뒤 새 판을 시작합니다.
+   지면 미설정/광고 실패 시에는 곧바로 다시 시작합니다(진행이 막히지 않음). */
+let adInFlight = false;
+function requestRestart(){
+  if(adInFlight) return;
+  if(window.OST && OST.adsSupported('interstitial')){
+    adInFlight = true;
+    OST.showInterstitial().then(function(){ adInFlight = false; restart(); }, function(){ adInFlight = false; restart(); });
+  } else {
+    restart();
+  }
+}
+
+function applyMutedUI(){
+  muteBtn.setAttribute('aria-pressed', muted ? 'true' : 'false');
+  muteBtn.setAttribute('aria-label', muted ? '소리 켜기' : '소리 끄기');
+}
+
+/* ============================================================
+   Game over / restart
+   ============================================================ */
+function die(){
+  if(phase !== 'playing') return;
+  phase = 'over';
+  overT = 0; overShown = false;
+  shake = 0;
+  checkRecords();
+  sOver();
+}
+
+function showOver(){
+  overShown = true;
+  const sc = getScore();
+  const newRecord = (sc > runStartBest) || (heightM > runStartHeight);
+  recBadge.hidden = !newRecord;
+  finalScoreEl.textContent = fmt(sc);
+  statBestEl.textContent = fmt(best);
+  statHeightEl.textContent = bestHeightM + 'm';
+  statComboEl.textContent = '×' + maxCombo;
+  statRunEl.textContent = heightM + 'm';
+  overEl.hidden = false;
+  const card = overEl.querySelector('.card');
+  if(card){
+    card.style.animation = 'none';
+    void card.offsetWidth;
+    card.style.animation = '';
+  }
+  updateDom();
+}
+
+function hideOver(){
+  overEl.hidden = true;
+  overShown = false;
+  overT = 0;
+}
+
+function restart(){
+  hideOver();
+  resetRun();
+  phase = 'playing';
+  acc = 0;
+  updateDom();
+  render();
+}
+
+/* ============================================================
+   FX
+   ============================================================ */
+function fxRing(x, y, o){
+  rings.push({
+    x, y, t0: time, delay: o.delay || 0, dur: o.dur || 0.35,
+    r0: o.r0 == null ? 8 : o.r0, r1: o.r1 == null ? 60 : o.r1,
+    rgb: o.rgb || '255,255,255', lw: o.lw || 3, a: o.a == null ? 0.7 : o.a
+  });
+}
+function fxFlash(x, y, o){
+  o = o || {};
+  flashes.push({ x, y, t0: time, dur: o.dur || 0.3, rgb: o.rgb || GOLD, size: o.size || 60, a: o.a == null ? 0.7 : o.a });
+}
+function fxSpark(x, y, vx, vy, o){
+  const life = o.life || 0.5;
+  sparks.push({ x, y, vx, vy, life, max: life, rgb: o.rgb || '255,255,255', size: o.size || 2.4,
+    star: !!o.star, spin: o.spin || 0, rot: o.rot || 0 });
+}
+function fxText(x, y, str, color, size, o){
+  // 갱도 가장자리에서도 글자가 잘리지 않게 실제 글자 폭만큼 가운데로 당긴다
+  size = size || 16;
+  let half = 58;
+  try{
+    ctx.save();
+    ctx.font = '400 ' + size + 'px Jua, Pretendard, sans-serif';
+    half = ctx.measureText(str).width / 2 + 16;
+    ctx.restore();
+  }catch(e){}
+  const lim = Math.min(half, DW / 2);
+  const dur = (o && o.dur) || 1.0;
+  texts.push({ x: clamp(x, lim, DW - lim), y, str, color: color || '#ffe38c', size,
+    life: dur, max: dur, glow: (o && o.glow) || '255,200,90', pop: !!(o && o.pop) });
+}
+function comboPop(){
+  comboEl.classList.remove('pop');
+  void comboEl.offsetWidth;
+  comboEl.classList.add('pop');
+}
+
+function updateFx(dt){
+  time += dt;
+  shake *= Math.exp(-dt * 9);
+  if(shake < 0.05) shake = 0;
+
+  for(let i = rings.length - 1; i >= 0; i--){
+    if(time - rings[i].t0 > rings[i].dur + rings[i].delay) rings.splice(i, 1);
+  }
+  for(let i = flashes.length - 1; i >= 0; i--){
+    if(time - flashes[i].t0 > flashes[i].dur) flashes.splice(i, 1);
+  }
+  for(let i = sparks.length - 1; i >= 0; i--){
+    const p = sparks[i];
+    p.life -= dt;
+    if(p.life <= 0){ sparks.splice(i, 1); continue; }
+    p.x += p.vx * dt; p.y += p.vy * dt;
+    p.vy -= 260 * dt;
+    p.vx *= Math.exp(-dt * (p.star ? 2.2 : 0.9));
+    if(p.star) p.rot += p.spin * dt;
+  }
+  for(let i = texts.length - 1; i >= 0; i--){
+    const t = texts[i];
+    t.life -= dt;
+    if(t.life <= 0){ texts.splice(i, 1); continue; }
+    t.y += 62 * dt;
+  }
+  // 별 획득 발광 플래시 감소, 콤보 ×5 이상 프리즘 글로우 전환
+  if(orbFlash > 0) orbFlash = Math.max(0, orbFlash - dt);
+  const glowTarget = (combo >= 5 && comboT > 0) ? 1 : 0;
+  comboGlow += (glowTarget - comboGlow) * Math.min(1, dt * 9);
+  if(comboGlow < 0.001) comboGlow = 0;
+
+  // 트레일 (프레임당 1점)
+  const lastT = trail[trail.length - 1];
+  if(!lastT || lastT.x !== P.x || lastT.y !== P.y || lastT.pole !== pole){
+    trail.push({ x: P.x, y: P.y, pole });
+    if(trail.length > 28) trail.shift();
+  }
+
+  if(phase === 'over' && !overShown){
+    overT += dt;
+    if(overT > 0.3) showOver();
+  }
+}
+
+/* ============================================================
+   Audio — Web Audio 100% 합성 (외부 파일 0)
+   ============================================================ */
+let actx = null, master = null, noiseBuf = null;
+
+function ensureAudio(){
+  if(muted || sdkSilent) return null;
+  if(actx){
+    if(actx.state === 'suspended') actx.resume().catch(() => {});
+    return actx;
+  }
+  const C = window.AudioContext || window.webkitAudioContext;
+  if(!C) return null;
+  try{
+    actx = new C();
+    master = actx.createGain();
+    master.gain.value = 0.6;
+    master.connect(actx.destination);
+    const len = Math.floor(actx.sampleRate * 0.6);
+    noiseBuf = actx.createBuffer(1, len, actx.sampleRate);
+    const d = noiseBuf.getChannelData(0);
+    for(let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+  }catch(e){
+    actx = null;
+  }
+  return actx;
+}
+
+function sFlip(){
+  const a = ensureAudio(); if(!a) return;
+  try{
+    const t = a.currentTime;
+    const o = a.createOscillator(), g = a.createGain();
+    o.type = 'triangle';
+    o.frequency.setValueAtTime(pole > 0 ? 520 : 430, t);
+    o.frequency.exponentialRampToValueAtTime(pole > 0 ? 840 : 660, t + 0.06);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.14, t + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.09);
+    o.connect(g); g.connect(master);
+    o.start(t); o.stop(t + 0.1);
+    const o2 = a.createOscillator(), g2 = a.createGain();
+    o2.type = 'square';
+    o2.frequency.setValueAtTime(1900, t);
+    g2.gain.setValueAtTime(0.045, t);
+    g2.gain.exponentialRampToValueAtTime(0.0001, t + 0.025);
+    o2.connect(g2); g2.connect(master);
+    o2.start(t); o2.stop(t + 0.03);
+  }catch(e){}
+}
+
+function sLaunch(power){
+  const a = ensureAudio(); if(!a) return;
+  try{
+    const t = a.currentTime;
+    if(noiseBuf){
+      const src = a.createBufferSource(); src.buffer = noiseBuf;
+      const bp = a.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 1.1;
+      bp.frequency.setValueAtTime(480, t);
+      bp.frequency.exponentialRampToValueAtTime(2700, t + 0.22);
+      const g = a.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.22 * power, t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.3);
+      src.connect(bp); bp.connect(g); g.connect(master);
+      src.start(t); src.stop(t + 0.32);
+    }
+    const o = a.createOscillator(), g = a.createGain();
+    o.type = 'sawtooth';
+    o.frequency.setValueAtTime(160, t);
+    o.frequency.exponentialRampToValueAtTime(780, t + 0.26);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.09 * power, t + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.3);
+    o.connect(g); g.connect(master);
+    o.start(t); o.stop(t + 0.32);
+  }catch(e){}
+}
+
+function sStar(n){
+  const a = ensureAudio(); if(!a) return;
+  try{
+    const t = a.currentTime;
+    const scale = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5, 1174.66, 1318.51, 1567.98, 1760.0];
+    const f = scale[Math.min(Math.max(n - 1, 0), scale.length - 1)];
+    [['sine', 1, 0.17], ['triangle', 2, 0.055], ['sine', 3, 0.028]].forEach(([tp, mul, vol]) => {
+      const o = a.createOscillator(), g = a.createGain();
+      o.type = tp;
+      o.frequency.setValueAtTime(f * mul, t);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(vol, t + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.36);
+      o.connect(g); g.connect(master);
+      o.start(t); o.stop(t + 0.38);
+    });
+  }catch(e){}
+}
+
+function sCapture(){
+  const a = ensureAudio(); if(!a) return;
+  try{
+    const t = a.currentTime;
+    const o = a.createOscillator(), g = a.createGain();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(290, t);
+    o.frequency.exponentialRampToValueAtTime(540, t + 0.13);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.075, t + 0.015);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.18);
+    o.connect(g); g.connect(master);
+    o.start(t); o.stop(t + 0.2);
+  }catch(e){}
+}
+
+function sBounce(){
+  const a = ensureAudio(); if(!a) return;
+  try{
+    const t = a.currentTime;
+    const o = a.createOscillator(), g = a.createGain();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(150, t);
+    o.frequency.exponentialRampToValueAtTime(70, t + 0.1);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.11, t + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.12);
+    o.connect(g); g.connect(master);
+    o.start(t); o.stop(t + 0.14);
+  }catch(e){}
+}
+
+function sOver(){
+  const a = ensureAudio(); if(!a) return;
+  try{
+    const t0 = a.currentTime;
+    [440, 349.23, 261.63, 196].forEach((f, i) => {
+      const t = t0 + i * 0.13;
+      const o = a.createOscillator(), g = a.createGain();
+      o.type = 'triangle';
+      o.frequency.setValueAtTime(f, t);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.13, t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.32);
+      o.connect(g); g.connect(master);
+      o.start(t); o.stop(t + 0.34);
+    });
+  }catch(e){}
+}
+
+function sBand(){
+  const a = ensureAudio(); if(!a) return;
+  try{
+    const t = a.currentTime;
+    [523.25, 659.25, 783.99].forEach((f, i) => {
+      const tt = t + i * 0.085;
+      const o = a.createOscillator(), g = a.createGain();
+      o.type = 'triangle';
+      o.frequency.setValueAtTime(f, tt);
+      g.gain.setValueAtTime(0.0001, tt);
+      g.gain.exponentialRampToValueAtTime(0.12, tt + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, tt + 0.34);
+      o.connect(g); g.connect(master);
+      o.start(tt); o.stop(tt + 0.36);
+    });
+  }catch(e){}
+}
+
+function sFlipMagnet(pole){
+  const a = ensureAudio(); if(!a) return;
+  try{
+    const t = a.currentTime;
+    const o = a.createOscillator(), g = a.createGain();
+    o.type = 'square';
+    o.frequency.setValueAtTime(pole > 0 ? 320 : 240, t);
+    o.frequency.exponentialRampToValueAtTime(pole > 0 ? 640 : 480, t + 0.12);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.045, t + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
+    o.connect(g); g.connect(master);
+    o.start(t); o.stop(t + 0.18);
+  }catch(e){}
+}
+
+/* ============================================================
+   Altitude band banner
+   ============================================================ */
+function showBanner(b){
+  bannerBandM = b.m;
+  bannerTitle.textContent = b.title;
+  bannerSub.textContent = b.sub || '';
+  bannerSub.hidden = !b.sub;
+  bannerEl.style.setProperty('--bc', b.accent || '255,214,110');
+  bannerEl.hidden = false;
+  bannerEl.classList.remove('show');
+  void bannerEl.offsetWidth;
+  bannerEl.classList.add('show');
+  clearTimeout(bannerTimer);
+  bannerTimer = setTimeout(() => {
+    bannerEl.hidden = true;
+    bannerEl.classList.remove('show');
+  }, 2600);
+  sBand();
+}
+function hideBanner(){
+  clearTimeout(bannerTimer);
+  bannerEl.hidden = true;
+  bannerEl.classList.remove('show');
+  bannerBandM = 0;
+}
+function checkBands(){
+  while(nextBand < BANDS.length && heightM >= BANDS[nextBand].m){
+    showBanner(BANDS[nextBand]);
+    nextBand++;
+  }
+}
+
+/* ============================================================
+   Rendering
+   ============================================================ */
+function drawBg(t){
+  const at = atmoAt(heightM);
+  const rgb = a => 'rgb(' + a[0] + ',' + a[1] + ',' + a[2] + ')';
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, rgb(at.top));
+  g.addColorStop(0.5, rgb(at.mid));
+  g.addColorStop(1, rgb(at.bot));
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, W, H);
+
+  const n = ctx.createRadialGradient(W * 0.5, H * 0.1, 0, W * 0.5, H * 0.1, Math.max(W, H) * 0.62);
+  n.addColorStop(0, 'rgba(' + at.n1.join(',') + ',' + at.na.toFixed(3) + ')');
+  n.addColorStop(0.5, 'rgba(' + at.n2.join(',') + ',' + (at.na * 0.45).toFixed(3) + ')');
+  n.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = n;
+  ctx.fillRect(0, 0, W, H);
+
+  for(const st of bgStars){
+    let yy = (st.y + camY * S * st.depth) % (H + 20);
+    if(yy < 0) yy += H + 20;
+    yy -= 10;
+    const tw = 0.55 + 0.45 * Math.sin(t * st.sp + st.tw);
+    ctx.globalAlpha = st.a * tw;
+    ctx.fillStyle = st.c;
+    ctx.beginPath();
+    ctx.arc(st.x, yy, st.r, 0, TAU);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+
+function drawGrid(){
+  // 2m마다 가는 선, 10m마다 굵은 선 + 고도 표시
+  const STEP = 2 * PX_PER_M; // 44
+  const k0 = Math.floor((camY - START_Y) / STEP) - 1;
+  const k1 = Math.floor((camY + viewH - START_Y) / STEP) + 1;
+  const xl = x0, xr = x0 + DW * S;
+  for(let k = k0; k <= k1; k++){
+    const wy = START_Y + k * STEP;
+    const sy = H - (wy - camY) * S;
+    if(sy < -2 || sy > H + 2) continue;
+    const major = (k % 5 === 0);
+    ctx.strokeStyle = major ? 'rgba(120,160,240,0.10)' : 'rgba(120,160,240,0.035)';
+    ctx.lineWidth = 1;
+    const yy = Math.round(sy) + 0.5;
+    ctx.beginPath();
+    ctx.moveTo(xl, yy);
+    ctx.lineTo(xr, yy);
+    ctx.stroke();
+    if(major && k > 0 && sy > 96){
+      ctx.font = '700 10px Pretendard, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'bottom';
+      ctx.fillStyle = 'rgba(140,175,235,0.45)';
+      ctx.fillText((k * 2) + 'm', xl + 6, sy - 3);
+    }
+  }
+}
+
+function drawField(m, t){
+  if(!m.active) return;
+  const sx = toX(m.x), sy = toY(m.y), fr = m.fieldR * S, r = m.r * S;
+  if(sy + fr < -20 || sy - fr > H + 20) return;
+  const isRepel = m.kind === 'repel';
+  const c = isRepel ? REPEL.rgb : POLE[m.pole].rgb;
+  const g = ctx.createRadialGradient(sx, sy, r * 0.9, sx, sy, fr);
+  g.addColorStop(0, 'rgba(' + c + ',0.16)');
+  g.addColorStop(0.55, 'rgba(' + c + ',0.05)');
+  g.addColorStop(1, 'rgba(' + c + ',0)');
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.arc(sx, sy, fr, 0, TAU);
+  ctx.fill();
+
+  ctx.save();
+  ctx.strokeStyle = 'rgba(' + c + ',0.36)';
+  ctx.lineWidth = 1.5 * S;
+  ctx.setLineDash([2.5 * S, 8 * S]);
+  ctx.lineDashOffset = -t * 16;
+  ctx.beginPath();
+  ctx.arc(sx, sy, fr, 0, TAU);
+  ctx.stroke();
+  ctx.restore();
+
+  ctx.strokeStyle = 'rgba(' + c + ',0.10)';
+  ctx.lineWidth = 1 * S;
+  ctx.beginPath();
+  ctx.arc(sx, sy, fr * 0.62, 0, TAU);
+  ctx.stroke();
+
+  // 맥동 자석: 자기장이 숨쉬듯 커졌다 줄었다 한다 — 가장 커졌을 때의 최대 반경을 희미한 참조선으로
+  if(m.kind === 'pulse'){
+    const maxFr = m.baseField * (1 + m.pulseAmp) * S;
+    ctx.save();
+    ctx.strokeStyle = 'rgba(' + c + ',0.20)';
+    ctx.lineWidth = 1.2 * S;
+    ctx.setLineDash([2 * S, 6 * S]);
+    ctx.beginPath();
+    ctx.arc(sx, sy, maxFr, 0, TAU);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // 방해 자석: 보라색 위험 테두리
+  if(isRepel){
+    ctx.save();
+    ctx.strokeStyle = 'rgba(200,130,255,0.55)';
+    ctx.lineWidth = 2.2 * S;
+    ctx.setLineDash([5 * S, 5 * S]);
+    ctx.lineDashOffset = t * 26;
+    ctx.beginPath();
+    ctx.arc(sx, sy, fr, 0, TAU);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // 점멸 자석: 극성이 바뀌기 전(1.2→0.8초) 동안 자기장 테두리가 경고 점멸
+  if(flipWarn(m)){
+    const wS = m.warnS || FLIP_WARN_MAX;
+    const urgency = 1 - clamp(m.flipT / wS, 0, 1);
+    const pulse = 0.5 + 0.5 * Math.sin(t * (16 + 16 * urgency) + m.ph);
+    const a = (0.28 + 0.55 * pulse) * (0.55 + 0.45 * urgency);
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255,206,96,' + a.toFixed(3) + ')';
+    ctx.lineWidth = (2.2 + 2.0 * pulse) * S;
+    ctx.setLineDash([7 * S, 7 * S]);
+    ctx.lineDashOffset = -t * 60;
+    ctx.shadowColor = 'rgba(255,190,70,0.9)';
+    ctx.shadowBlur = 14 * S;
+    ctx.beginPath();
+    ctx.arc(sx, sy, fr, 0, TAU);
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
+function drawMagnet(m, t){
+  const sx = toX(m.x), sy = toY(m.y), r = m.r * S;
+  if(sy + r < -40 || sy - r > H + 40) return;
+  const isRepel = m.kind === 'repel';
+  const col = isRepel ? REPEL : POLE[m.pole];
+  const active = cap && cap.m === m;
+  const warn = flipWarn(m);
+  const wS = m.warnS || FLIP_WARN_MAX;
+  const urgency = warn ? 1 - clamp(m.flipT / wS, 0, 1) : 0;
+  if(!m.active){
+    ctx.save();
+    ctx.globalAlpha = 0.22;
+    ctx.fillStyle = col.main;
+    ctx.beginPath();
+    ctx.arc(sx, sy, r, 0, TAU);
+    ctx.fill();
+    ctx.restore();
+    return;
+  }
+
+  // 유영 자석: 좌우 왕복 궤적 안내선 + 화살표
+  if(m.kind === 'move'){
+    ctx.save();
+    const lx = toX(m.baseX - m.amp), rx = toX(m.baseX + m.amp);
+    if(rx - lx > 4){
+      ctx.strokeStyle = 'rgba(190,220,255,0.16)';
+      ctx.lineWidth = 1.5 * S;
+      ctx.setLineDash([4 * S, 6 * S]);
+      ctx.beginPath();
+      ctx.moveTo(lx, sy);
+      ctx.lineTo(rx, sy);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = 'rgba(190,220,255,0.34)';
+      [-1, 1].forEach(d => {
+        const ax = d < 0 ? lx : rx;
+        ctx.beginPath();
+        ctx.moveTo(ax, sy);
+        ctx.lineTo(ax - d * 6 * S, sy - 4.5 * S);
+        ctx.lineTo(ax - d * 6 * S, sy + 4.5 * S);
+        ctx.closePath();
+        ctx.fill();
+      });
+    }
+    ctx.restore();
+  }
+
+  // 소형(고속) 자석: 빠르게 도는 이중 회전 궤적 표식
+  if(m.kind === 'small'){
+    ctx.save();
+    ctx.strokeStyle = 'rgba(150,225,255,0.62)';
+    ctx.lineWidth = 2.0 * S;
+    ctx.lineCap = 'round';
+    const a0 = t * 7.5;
+    for(let k = 0; k < 2; k++){
+      const c0 = a0 + k * Math.PI;
+      ctx.beginPath();
+      ctx.arc(sx, sy, r + 6.5 * S, c0, c0 + 0.85);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // 맥동 자석: 자기장의 호흡에 맞춰 두르는 고리의 크기·밝기가 함께 숨쉬다
+  if(m.kind === 'pulse'){
+    const kk = clamp((m.fieldR - m.baseField * (1 - m.pulseAmp)) / Math.max(1, m.baseField * 2 * m.pulseAmp), 0, 1);
+    ctx.save();
+    ctx.strokeStyle = 'rgba(120,255,205,' + (0.32 + 0.45 * kk).toFixed(3) + ')';
+    ctx.lineWidth = (1.8 + 2.4 * kk) * S;
+    ctx.beginPath();
+    ctx.arc(sx, sy, r + (6 + 9 * kk) * S, 0, TAU);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // 방해 자석: 위험 사선 고리
+  if(isRepel){
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255,205,120,0.85)';
+    ctx.lineWidth = 2.6 * S;
+    ctx.setLineDash([4.5 * S, 4.5 * S]);
+    ctx.lineDashOffset = -t * 18;
+    ctx.beginPath();
+    ctx.arc(sx, sy, r + 5.5 * S, 0, TAU);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  ctx.save();
+  if(active){
+    const pulse = 0.5 + 0.5 * Math.sin(t * 6);
+    ctx.strokeStyle = 'rgba(255,255,255,' + (0.16 + 0.22 * pulse) + ')';
+    ctx.lineWidth = 2.5 * S;
+    ctx.beginPath();
+    ctx.arc(sx, sy, r + (4 + pulse * 3) * S, 0, TAU);
+    ctx.stroke();
+  }
+  ctx.shadowColor = 'rgba(' + col.rgb + ',0.9)';
+  ctx.shadowBlur = (isRepel ? 16 : 24) * S;
+  const g = ctx.createRadialGradient(sx - r * 0.35, sy - r * 0.4, r * 0.1, sx, sy, r * 1.05);
+  g.addColorStop(0, col.lite);
+  g.addColorStop(0.45, col.main);
+  g.addColorStop(1, col.dark);
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.arc(sx, sy, r, 0, TAU);
+  ctx.fill();
+  ctx.restore();
+
+  ctx.strokeStyle = 'rgba(255,255,255,0.38)';
+  ctx.lineWidth = 1.5 * S;
+  ctx.beginPath();
+  ctx.arc(sx, sy, r - 0.8 * S, 0, TAU);
+  ctx.stroke();
+
+  // 점멸 자석 표식(평소: 가는 점선 고리 / 경고: 강한 경고 점멸 고리 + 몸체 발광)
+  if(m.kind === 'flip'){
+    if(warn){
+      const pulse = 0.5 + 0.5 * Math.sin(t * (16 + 16 * urgency) + m.ph);
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255,214,110,' + (0.45 + 0.5 * pulse).toFixed(3) + ')';
+      ctx.lineWidth = (3.0 + 2.4 * pulse) * S;
+      ctx.shadowColor = 'rgba(255,190,70,0.95)';
+      ctx.shadowBlur = 18 * S;
+      ctx.beginPath();
+      ctx.arc(sx, sy, r + (6 + 3 * pulse) * S, 0, TAU);
+      ctx.stroke();
+      ctx.restore();
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      const wa = (0.15 + 0.35 * pulse) * (0.5 + 0.5 * urgency);
+      const wg = ctx.createRadialGradient(sx, sy, r * 0.2, sx, sy, r * 1.6);
+      wg.addColorStop(0, 'rgba(255,236,180,' + (wa * 0.5).toFixed(3) + ')');
+      wg.addColorStop(0.6, 'rgba(255,200,90,' + wa.toFixed(3) + ')');
+      wg.addColorStop(1, 'rgba(255,200,90,0)');
+      ctx.fillStyle = wg;
+      ctx.beginPath(); ctx.arc(sx, sy, r * 1.6, 0, TAU); ctx.fill();
+      ctx.restore();
+    } else {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255,206,120,0.34)';
+      ctx.lineWidth = 1.6 * S;
+      ctx.setLineDash([3 * S, 7 * S]);
+      ctx.lineDashOffset = t * 22;
+      ctx.beginPath();
+      ctx.arc(sx, sy, r + 8 * S, 0, TAU);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+  // 극성 전환 직후 잔광
+  if(m.flipFlash > 0){
+    const fk = m.flipFlash / 0.4;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.strokeStyle = 'rgba(255,255,255,' + (0.55 * fk).toFixed(3) + ')';
+    ctx.lineWidth = 5 * S * fk;
+    ctx.beginPath();
+    ctx.arc(sx, sy, r + (10 + 26 * (1 - fk)) * S, 0, TAU);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '400 ' + Math.round(r * 1.12) + 'px Jua, Pretendard, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.shadowColor = 'rgba(0,0,0,0.4)';
+  ctx.shadowBlur = 4 * S;
+  ctx.fillText(col.name, sx, sy + r * 0.04);
+  ctx.shadowBlur = 0;
+
+  // 기믹 이름표(작은 알약) — 색만으로 구분되지 않아도 한눈에 읽히게
+  const tag = KIND_TAG[m.kind];
+  if(tag){
+    ctx.save();
+    ctx.font = '800 ' + Math.round(9.5 * S) + 'px Pretendard, sans-serif';
+    const tw = ctx.measureText(tag).width + 11 * S;
+    const ty = sy + r + 12.5 * S;
+    ctx.fillStyle = isRepel ? 'rgba(38,14,66,0.82)' : 'rgba(8,15,34,0.76)';
+    ctx.strokeStyle = isRepel ? 'rgba(210,160,255,0.6)' : 'rgba(160,200,255,0.4)';
+    ctx.lineWidth = 1 * S;
+    roundRect(sx - tw / 2, ty - 7.5 * S, tw, 15 * S, 7.5 * S);
+    ctx.fill(); ctx.stroke();
+    ctx.fillStyle = isRepel ? 'rgba(232,205,255,0.98)' : 'rgba(198,226,255,0.96)';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(tag, sx, ty + 0.6 * S);
+    ctx.restore();
+  }
+}
+
+function drawAttract(c){
+  const m = c.m;
+  const x1 = toX(P.x), y1 = toY(P.y), x2 = toX(m.x), y2 = toY(m.y);
+  const rgb = POLE[m.pole].rgb;
+  const g = ctx.createLinearGradient(x1, y1, x2, y2);
+  g.addColorStop(0, 'rgba(' + rgb + ',0.9)');
+  g.addColorStop(1, 'rgba(' + rgb + ',0.15)');
+  ctx.save();
+  ctx.strokeStyle = g;
+  ctx.lineWidth = 2.2 * S;
+  ctx.setLineDash([5 * S, 6 * S]);
+  ctx.lineDashOffset = -time * 90;
+  ctx.shadowColor = 'rgba(' + rgb + ',0.8)';
+  ctx.shadowBlur = 10 * S;
+  ctx.beginPath();
+  ctx.moveTo(x1, y1);
+  ctx.lineTo(x2, y2);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawOrbitGuide(c){
+  const m = c.m;
+  const sx = toX(m.x), sy = toY(m.y), rr = (m.r + PR) * S;
+  ctx.strokeStyle = 'rgba(255,255,255,0.10)';
+  ctx.lineWidth = 1.2 * S;
+  ctx.beginPath();
+  ctx.arc(sx, sy, rr, 0, TAU);
+  ctx.stroke();
+
+  const ha = hintAlphaAt(heightM);
+  if(ha <= 0.02) return;            // 350m+ 황금 아크도 사라진다 — 순수 감각
+  const z = sweetZone(c);
+  if(z){
+    const active = cueActiveNow();
+    const pulse = 0.5 + 0.5 * Math.sin(time * 12);
+    ctx.save();
+    ctx.globalAlpha = ha;
+    ctx.lineCap = 'round';
+    ctx.lineWidth = (active ? 6.2 : 4.6) * S;
+    ctx.strokeStyle = active
+      ? 'rgba(255,226,140,' + (0.72 + 0.22 * pulse) + ')'
+      : 'rgba(255,226,140,0.30)';
+    if(active){
+      ctx.shadowColor = 'rgba(255,210,90,0.9)';
+      ctx.shadowBlur = 14 * S;
+    }
+    ctx.beginPath();
+    ctx.arc(sx, sy, rr + 8 * S, -z.a1, -z.a0);
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
+function drawStar(s, t){
+  const sx = toX(s.x), sy = toY(s.y);
+  if(sy < -40 || sy > H + 40) return;
+  const R = STAR_R * S;
+  const tw = 0.85 + 0.15 * Math.sin(t * 3.4 + s.ph);
+
+  const g = ctx.createRadialGradient(sx, sy, 0, sx, sy, R * 3.4);
+  g.addColorStop(0, 'rgba(255,214,110,0.40)');
+  g.addColorStop(0.5, 'rgba(255,200,90,0.10)');
+  g.addColorStop(1, 'rgba(255,200,90,0)');
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.arc(sx, sy, R * 3.4, 0, TAU);
+  ctx.fill();
+
+  ctx.save();
+  ctx.translate(sx, sy);
+  ctx.rotate(t * 0.8 + s.ph);
+  ctx.beginPath();
+  for(let i = 0; i < 8; i++){
+    const a = i * Math.PI / 4;
+    const rad = (i % 2 ? R * 0.42 : R * 1.32 * tw);
+    const px = Math.cos(a) * rad, py = Math.sin(a) * rad;
+    if(i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
+  ctx.closePath();
+  ctx.shadowColor = 'rgba(255,200,90,0.95)';
+  ctx.shadowBlur = 12 * S;
+  ctx.fillStyle = '#ffe38c';
+  ctx.fill();
+  ctx.restore();
+
+  ctx.beginPath();
+  ctx.arc(sx, sy, R * 0.36, 0, TAU);
+  ctx.fillStyle = '#fffbe8';
+  ctx.fill();
+}
+
+function drawTrail(){
+  if(trail.length < 2) return;
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  for(let i = 0; i < trail.length; i++){
+    const s = trail[i];
+    const f = (i + 1) / trail.length;
+    const col = POLE[s.pole];
+    const sx = toX(s.x), sy = toY(s.y);
+    if(sy < -40 || sy > H + 40) continue;
+    const rr = PR * S * (0.22 + 0.72 * f);
+    ctx.fillStyle = 'rgba(' + col.rgb + ',' + (0.035 + 0.26 * f * f) + ')';
+    ctx.beginPath();
+    ctx.arc(sx, sy, rr, 0, TAU);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawSparks(){
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  for(const p of sparks){
+    const k = clamp(p.life / p.max, 0, 1);
+    const sx = toX(p.x), sy = toY(p.y);
+    if(sy < -20 || sy > H + 20) continue;
+    const a = 0.9 * k;
+    if(p.star){
+      // 사각별(반짝임) 스파크
+      const sz = p.size * S * (0.55 + 0.95 * k) * 1.9;
+      ctx.save();
+      ctx.translate(sx, sy);
+      ctx.rotate(p.rot);
+      ctx.fillStyle = 'rgba(' + p.rgb + ',' + a.toFixed(3) + ')';
+      ctx.beginPath();
+      ctx.moveTo(0, -sz);
+      ctx.quadraticCurveTo(0, 0, sz, 0);
+      ctx.quadraticCurveTo(0, 0, 0, sz);
+      ctx.quadraticCurveTo(0, 0, -sz, 0);
+      ctx.quadraticCurveTo(0, 0, 0, -sz);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(0, 0, sz * 0.28, 0, TAU);
+      ctx.fill();
+      ctx.restore();
+    } else {
+      ctx.fillStyle = 'rgba(' + p.rgb + ',' + a.toFixed(3) + ')';
+      ctx.beginPath();
+      ctx.arc(sx, sy, p.size * S * (0.4 + 0.6 * k), 0, TAU);
+      ctx.fill();
+    }
+  }
+  ctx.restore();
+}
+
+function drawFlashes(){
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  for(const f of flashes){
+    const age = time - f.t0;
+    const k = clamp(age / f.dur, 0, 1);
+    if(k >= 1) continue;
+    const sx = toX(f.x), sy = toY(f.y);
+    if(sy < -80 || sy > H + 80) continue;
+    const rad = f.size * S * (0.55 + 0.9 * k);
+    const a = f.a * Math.pow(1 - k, 1.6);
+    const g = ctx.createRadialGradient(sx, sy, 0, sx, sy, rad);
+    g.addColorStop(0, 'rgba(' + f.rgb + ',' + a.toFixed(3) + ')');
+    g.addColorStop(0.45, 'rgba(' + f.rgb + ',' + (a * 0.35).toFixed(3) + ')');
+    g.addColorStop(1, 'rgba(' + f.rgb + ',0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(sx, sy, rad, 0, TAU);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function roundRect(x, y, w, h, r){
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+}
+
+function prismRgb(t){
+  const k = (Math.sin(t * 2.2) + 1) / 2;
+  const k2 = (Math.sin(t * 2.2 + 2.1) + 1) / 2;
+  return Math.round(110 + 145 * k2) + ',' + Math.round(215 - 90 * k) + ',' + Math.round(255 - 20 * k2);
+}
+
+function drawOrb(t){
+  const ox = toX(P.x), oy = toY(P.y);
+  const col = POLE[pole], R = PR * S;
+  if(oy < -60 || oy > H + 60) return;
+
+  const flashK = clamp(orbFlash / 0.36, 0, 1);
+  const pRgb = prismRgb(t);
+
+  // 콤보 ×5 이상: 구슬 주위에 은은한 프리즘(시안/마젠타) 글로우
+  if(comboGlow > 0.02){
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const gr = R * (2.35 + 0.35 * Math.sin(t * 5));
+    const gg = ctx.createRadialGradient(ox, oy, R * 0.4, ox, oy, gr);
+    gg.addColorStop(0, 'rgba(' + pRgb + ',' + (0.22 * comboGlow).toFixed(3) + ')');
+    gg.addColorStop(0.55, 'rgba(' + pRgb + ',' + (0.09 * comboGlow).toFixed(3) + ')');
+    gg.addColorStop(1, 'rgba(' + pRgb + ',0)');
+    ctx.fillStyle = gg;
+    ctx.beginPath();
+    ctx.arc(ox, oy, gr, 0, TAU);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // 별 획득 순간 구슬 발광 플래시
+  if(orbFlash > 0.01){
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const fr = R * (2.1 + 2.8 * flashK);
+    const frgb = comboGlow > 0.5 ? pRgb : '255,228,150';
+    const fg = ctx.createRadialGradient(ox, oy, 0, ox, oy, fr);
+    fg.addColorStop(0, 'rgba(255,255,255,' + (0.78 * flashK).toFixed(3) + ')');
+    fg.addColorStop(0.35, 'rgba(' + frgb + ',' + (0.48 * flashK).toFixed(3) + ')');
+    fg.addColorStop(1, 'rgba(' + frgb + ',0)');
+    ctx.fillStyle = fg;
+    ctx.beginPath();
+    ctx.arc(ox, oy, fr, 0, TAU);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  ctx.save();
+  ctx.shadowColor = 'rgba(' + col.rgb + ',0.95)';
+  ctx.shadowBlur = (26 + 22 * flashK) * S;
+  const g = ctx.createRadialGradient(ox - R * 0.3, oy - R * 0.35, R * 0.1, ox, oy, R * 1.05);
+  g.addColorStop(0, '#ffffff');
+  g.addColorStop(0.35, col.lite);
+  g.addColorStop(0.75, col.main);
+  g.addColorStop(1, col.dark);
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.arc(ox, oy, R, 0, TAU);
+  ctx.fill();
+  ctx.restore();
+
+  ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+  ctx.lineWidth = 1.3 * S;
+  ctx.beginPath();
+  ctx.arc(ox, oy, R - 0.6 * S, 0, TAU);
+  ctx.stroke();
+
+  // 도는 점선 고리
+  ctx.save();
+  ctx.translate(ox, oy);
+  ctx.rotate(t * 2.4);
+  ctx.strokeStyle = 'rgba(' + (comboGlow > 0.35 ? pRgb : col.rgb) + ',' + (0.6 + 0.3 * comboGlow).toFixed(3) + ')';
+  ctx.lineWidth = (1.6 + 0.6 * comboGlow) * S;
+  ctx.setLineDash([3 * S, 6 * S]);
+  ctx.beginPath();
+  ctx.arc(0, 0, R + 5.5 * S, 0, TAU);
+  ctx.stroke();
+  ctx.restore();
+
+  // N / S 글자
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '400 ' + Math.round(13.5 * S) + 'px Jua, Pretendard, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.shadowColor = 'rgba(0,0,0,0.3)';
+  ctx.shadowBlur = 3 * S;
+  ctx.fillText(col.name, ox, oy + 0.5 * S);
+  ctx.shadowBlur = 0;
+
+  // "지금!" 발사 신호 — 250m부터 점점 옅어지고 350m+ 완전 소멸(순수 감각 구간)
+  const ha = hintAlphaAt(heightM);
+  if(ha > 0.02 && cueActiveNow()){
+    const pulse = 0.5 + 0.5 * Math.sin(t * 14);
+    ctx.save();
+    ctx.globalAlpha = ha;
+    ctx.strokeStyle = 'rgba(255,226,140,' + (0.55 + 0.35 * pulse) + ')';
+    ctx.lineWidth = 2.6 * S;
+    ctx.beginPath();
+    ctx.arc(ox, oy, R + (10 + pulse * 3.5) * S, 0, TAU);
+    ctx.stroke();
+
+    const label = '지금!';
+    ctx.font = '800 ' + Math.round(12 * S) + 'px Pretendard, sans-serif';
+    const tw = ctx.measureText(label).width + 16 * S;
+    const bw = tw, bh = 21 * S;
+    const bx = ox - bw / 2, by = oy - R - 34 * S - pulse * 2 * S;
+    ctx.shadowColor = 'rgba(255,190,60,0.7)';
+    ctx.shadowBlur = 12 * S;
+    ctx.fillStyle = 'rgba(255,216,110,0.97)';
+    roundRect(bx, by, bw, bh, bh / 2);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = '#1c1303';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(label, ox, by + bh / 2 + 0.5 * S);
+    ctx.restore();
+  }
+}
+
+function drawRings(){
+  for(const r of rings){
+    const age = time - r.t0;
+    const k = clamp(age / r.dur, 0, 1);
+    if(k >= 1) continue;
+    const rad = r.r0 + (r.r1 - r.r0) * (1 - Math.pow(1 - k, 2.2));
+    const a = Math.pow(1 - k, 1.4) * r.a;
+    ctx.strokeStyle = 'rgba(' + r.rgb + ',' + a + ')';
+    ctx.lineWidth = Math.max(0.6, r.lw * S * (1 - k * 0.7));
+    ctx.beginPath();
+    ctx.arc(toX(r.x), toY(r.y), rad * S, 0, TAU);
+    ctx.stroke();
+  }
+}
+
+function drawTexts(){
+  ctx.save();
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineJoin = 'round';
+  for(const tx of texts){
+    const age = tx.max - tx.life;
+    const k = clamp(tx.life / tx.max, 0, 1);
+    let scale = 1;
+    if(tx.pop){
+      const p = clamp(age / 0.16, 0, 1);
+      scale = 0.55 + 0.62 * (1 - Math.pow(1 - p, 3));
+      if(age > 0.16) scale = 1 + 0.17 * Math.max(0, 1 - (age - 0.16) / 0.18);
+    }
+    const size = Math.max(8, Math.round(tx.size * S * scale));
+    ctx.font = '400 ' + size + 'px Jua, Pretendard, sans-serif';
+    ctx.globalAlpha = clamp(k * 1.9, 0, 1);
+    const sx = toX(tx.x), sy = toY(tx.y);
+    ctx.lineWidth = Math.max(2, 3.4 * S * scale);
+    ctx.strokeStyle = 'rgba(20,12,4,0.62)';
+    ctx.strokeText(tx.str, sx, sy);
+    ctx.save();
+    ctx.shadowColor = 'rgba(' + tx.glow + ',0.9)';
+    ctx.shadowBlur = 14 * S;
+    ctx.fillStyle = tx.color;
+    ctx.fillText(tx.str, sx, sy);
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
+function drawDanger(){
+  const bandH = 0.13 * H;
+  let danger = 0;
+  if(phase === 'playing') danger = clamp(1 - (P.y - camY) / (0.13 * viewH), 0, 1);
+  const g = ctx.createLinearGradient(0, H - bandH, 0, H);
+  g.addColorStop(0, 'rgba(255,60,100,0)');
+  g.addColorStop(1, 'rgba(255,60,100,' + (0.16 + 0.5 * danger) + ')');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, H - bandH, W, bandH);
+
+  ctx.strokeStyle = 'rgba(255,95,130,' + (0.22 + 0.45 * danger) + ')';
+  ctx.lineWidth = 1.5;
+  ctx.setLineDash([8, 8]);
+  ctx.lineDashOffset = -time * 30;
+  ctx.beginPath();
+  ctx.moveTo(x0, Math.round(H - bandH) + 0.5);
+  ctx.lineTo(x0 + DW * S, Math.round(H - bandH) + 0.5);
+  ctx.stroke();
+  ctx.setLineDash([]);
+}
+
+function drawRails(){
+  const shaftPx = DW * S, rx = x0, rx2 = x0 + shaftPx;
+  if(x0 > 1){
+    ctx.fillStyle = 'rgba(2,5,14,0.42)';
+    ctx.fillRect(0, 0, x0, H);
+    ctx.fillRect(rx2, 0, W - rx2, H);
+  }
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, 'rgba(125,170,255,0.55)');
+  g.addColorStop(0.5, 'rgba(125,170,255,0.2)');
+  g.addColorStop(1, 'rgba(125,170,255,0.55)');
+  ctx.save();
+  ctx.strokeStyle = g;
+  ctx.lineWidth = 1.5;
+  ctx.shadowColor = 'rgba(90,150,255,0.7)';
+  ctx.shadowBlur = 12;
+  ctx.beginPath();
+  ctx.moveTo(rx + 0.75, 0); ctx.lineTo(rx + 0.75, H);
+  ctx.moveTo(rx2 - 0.75, 0); ctx.lineTo(rx2 - 0.75, H);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function render(){
+  if(!ctx || !W || !H) return;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = 'source-over';
+
+  drawBg(time);
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(x0, 0, DW * S, H);
+  ctx.clip();
+  if(shake > 0.05) ctx.translate((Math.random() * 2 - 1) * shake, (Math.random() * 2 - 1) * shake);
+
+  drawGrid();
+  for(const m of magnets) drawField(m, time);
+  if(cap && phase === 'playing') drawAttract(cap);
+  for(const m of magnets) drawMagnet(m, time);
+  if(cap && phase === 'playing') drawOrbitGuide(cap);
+  for(const s of stars) drawStar(s, time);
+  drawTrail();
+  drawSparks();
+  drawFlashes();
+  drawOrb(time);
+  drawRings();
+  drawTexts();
+
+  ctx.restore();
+
+  drawRails();
+  drawDanger();
+  updateDom();
+}
+
+/* ============================================================
+   DOM HUD
+   ============================================================ */
+const uiCache = {};
+function setText(node, str){
+  if(uiCache[node.id] !== str){
+    uiCache[node.id] = str;
+    node.textContent = str;
+  }
+}
+function updateDom(){
+  setText(scoreEl, fmt(getScore()));
+  setText(bestEl, fmt(best));
+  setText(heightEl, String(heightM));
+  setText(bestHeightEl, String(bestHeightM));
+  if(combo >= 2){
+    if(comboEl.hidden) comboEl.hidden = false;
+    setText(comboVal, '×' + combo);
+    comboBar.style.transform = 'scaleX(' + clamp(comboT / COMBO_TIME, 0, 1).toFixed(3) + ')';
+  } else if(!comboEl.hidden){
+    comboEl.hidden = true;
+  }
+}
+
+/* ============================================================
+   Main loop
+   ============================================================ */
+let lastTs = 0, acc = 0, manual = false;
+const STEP = 1 / 120;
+
+function advance(dt){
+  acc += dt;
+  let n = 0;
+  while(acc >= STEP && n < 10){
+    if(phase === 'playing') stepSim(STEP);
+    acc -= STEP; n++;
+  }
+  if(acc > STEP * 6) acc = 0;
+  updateFx(dt);
+}
+
+function frame(ts){
+  requestAnimationFrame(frame);
+  if(manual) return;
+  if(hostPaused) return;
+  if(!lastTs) lastTs = ts;
+  let dt = (ts - lastTs) / 1000;
+  lastTs = ts;
+  if(dt <= 0) return;
+  if(dt > 0.1) dt = 0.1;
+  if(document.hidden) return;
+  advance(dt);
+  render();
+}
+
+document.addEventListener('visibilitychange', () => { lastTs = 0; acc = 0; });
+
+/* ============================================================
+   Debug / verification API (read state & deterministic stepping)
+   ============================================================ */
+function snapshot(){
+  return {
+    phase, pole, x: P.x, y: P.y, vx: P.vx, vy: P.vy,
+    captured: !!cap,
+    capAngleDeg: cap ? deg(cap.th) : null,
+    capDir: cap ? cap.dir : null,
+    capVt: cap ? cap.vt : null,
+    capMagnetPole: cap ? cap.m.pole : null,
+    capKind: cap ? (cap.m.kind || 'basic') : null,
+    capFlipT: cap && cap.m.flipT != null ? +cap.m.flipT.toFixed(2) : null,
+    capMagnetY: cap ? cap.m.y : null,
+    cue: cueActiveNow(),
+    cueZone: (() => { if(!cap) return null; const z = sweetZone(cap); return z ? { a0: +deg(z.a0).toFixed(1), a1: +deg(z.a1).toFixed(1), width: +deg(z.a1 - z.a0).toFixed(1) } : null; })(),
+    cueAlpha: hintAlphaAt(heightM),
+    hintGone: hintAlphaAt(heightM) <= 0.02,
+    deathY: camY - DEATH_BELOW_FRAC * viewH,
+    camY, viewH, S, W, H, x0, shaftW: DW * S,
+    heightM, maxHeightM: bestHeightM, score: getScore(), starScore,
+    combo, maxCombo, comboT,
+    best, savedCombo, muted,
+    hintDone, hintVisible: !hintEl.classList.contains('gone'),
+    comboShown: !comboEl.hidden,
+    launchCount, captureCount, bounceCount, lastImpulse, lastLaunchVy,
+    overShown, overT, engaged,
+    screenPos: { x: toX(P.x), y: toY(P.y) },
+    difficulty: (() => {
+      const d = diffAt(heightM);
+      const vb = vtBoundsFor(d);
+      return { d: +d.toFixed(4), gapScale: +(1 + (GAP_SCALE_MAX - 1) * d).toFixed(4), fieldScale: +fieldScaleAt(d).toFixed(4),
+        grav: +gravNow().toFixed(2), vtMin: +vb.min.toFixed(2), vtMax: +vb.max.toFixed(2),
+        cueDeg: +(cueHalfAngleAt(heightM) * 180 / Math.PI).toFixed(1), xRange: +(XOFF_EASY + (XOFF_HARD - XOFF_EASY) * d).toFixed(1),
+        hintAlpha: +hintAlphaAt(heightM).toFixed(3) };
+    })(),
+    atmo: atmoAt(heightM),
+    banner: { visible: !bannerEl.hidden, showing: bannerEl.classList.contains('show'), title: bannerTitle.textContent, sub: bannerSub.textContent, bandM: bannerBandM, nextBand },
+    fx: {
+      rings: rings.length, sparks: sparks.length, texts: texts.length, flashes: flashes.length,
+      textList: texts.map(t => ({ str: t.str, color: t.color, x: t.x, y: t.y, size: t.size })),
+      ringList: rings.map(r => ({ x: r.x, y: r.y, rgb: r.rgb, r1: r.r1, delay: r.delay })),
+      sparkList: sparks.map(p => ({ rgb: p.rgb, star: p.star }))
+    },
+    orbFlash: +orbFlash.toFixed(3), comboGlow: +comboGlow.toFixed(3),
+    magnets: magnets.map(m => ({ x: m.x, y: m.y, baseX: m.baseX == null ? m.x : m.baseX, pole: m.pole, basePole: m.basePole == null ? m.pole : m.basePole, r: m.r, fieldR: m.fieldR,
+      baseField: m.baseField == null ? m.fieldR : m.baseField, fieldRMin: m.fieldRMin == null ? m.fieldR : m.fieldRMin,
+      pulseAmp: m.pulseAmp || 0, pulseW: m.pulseW || 0, pulsePh: m.pulsePh || 0, vtMul: m.vtMul || 1, warnS: m.warnS || null,
+      active: m.active !== false, departT: m.departT || 0, fadeT: m.fadeT || 0,
+      kind: m.kind || 'basic', altM: +altMof(m.y).toFixed(1), amp: m.amp || 0, mw: m.mw || 0, mt: m.mt || 0, mph: m.mph || 0, power: m.power, vx: m.vx || 0,
+      flipT: m.flipT == null ? null : +m.flipT.toFixed(4), period: m.period || 0, warn: flipWarn(m), flipCount: m.flipCount || 0 })),
+    stars: stars.map(s => ({ x: s.x, y: s.y }))
+  };
+}
+
+window.__polarity = {
+  snapshot,
+  setManual(v){ manual = !!v; },
+  tick(sec, noRender){
+    const n = Math.max(1, Math.round(sec / STEP));
+    for(let i = 0; i < n; i++){
+      if(phase === 'playing') stepSim(STEP);
+      updateFx(STEP);
+    }
+    if(!noRender) render();
+    return snapshot();
+  },
+  render(){ render(); },
+  restart,
+  flip,
+  setPlayer(x, y, vx, vy){ cap = null; P.x = x; P.y = y; P.vx = vx || 0; P.vy = vy || 0; },
+  setPole(p){ pole = p > 0 ? 1 : -1; },
+  addStar(x, y){ return addStar(x, y); },
+  clearStars(){ stars = []; },
+  setCombo(c, tm){ combo = c; comboT = tm == null ? COMBO_TIME : tm; if(combo > maxCombo) maxCombo = combo; },
+  addMagnet(x, y, po, r, fieldR, power){ return addMagnet(x, y, po, r || 26, fieldR || 205, power || 1080); },
+  clearMagnets(){ magnets = []; cap = null; },
+  forceCapture(mi){ const m = magnets[mi]; if(m) captureBy(m, Math.hypot(P.x - m.x, P.y - m.y) || 1); },
+  setCam(y){ camY = y; },
+  spawnLog(){ return spawnLog.slice(); }
+  ,seenKinds(){ return Object.assign({}, seenKinds); }
+  ,bands(){ return BANDS.map(b => ({ m: b.m, title: b.title, sub: b.sub })); }
+  ,params(){ return { DIFF_SCALE_M, GAP_EASY_MIN, GAP_EASY_MAX, GAP_SCALE_MAX, FIELD_EASY_MUL, FIELD_HARD_MUL, GRAV_EASY_MUL, GRAV_HARD_MUL, VT_MIN_EASY, VT_MIN_HARD, VT_MAX_EASY, VT_MAX_HARD, FIELD_MIN, SMALL_FIELD_MIN,
+    SMALL_FROM_M, MOVE_FROM_M, FLIP_FROM_M, PULSE_FROM_M, REPEL_FROM_M, HINT_FADE_START_M, HINT_GONE_M, FLIP_WARN_MAX, FLIP_WARN_MIN,
+    FLIP_PERIOD_MIN, FLIP_PERIOD_MAX, REACH_MIN_DEPTH, REACH_DX_CAP, REACH_MIN_GAP, DEATH_BELOW_FRAC, DEPART_DELAY, PX_PER_M, START_Y, DW, PR, GRAV, FLIP, MAXSPEED,
+    CUE_EASY_DEG, CUE_HARD_DEG, CUE_NARROW_M, XOFF_EASY, XOFF_HARD, ZIG_BASE, ZIG_GAIN, MOVE_AMP_EASY_MIN, MOVE_AMP_EASY_MAX, MOVE_AMP_MIN }; }
+  ,setMagnetField(mi, patch){ const m = magnets[mi]; if(m && patch) Object.assign(m, patch); return m; },
+  // 검증용: 현재 궤도에서 탭했을 때의 발사 예측(지금! 신호·깊이)을 그대로 돌려준다
+  predict(thOverride){ return cap ? predictLaunchAt(thOverride == null ? cap.th : thOverride, null) : null; },
+  // 검증용: 지정 고도(m)까지 밴드를 이어서 생성한다(시드 고정 랜덤과 함께 쓰면 배치를 재현할 수 있다)
+  growTo(altM){
+    let guard = 0;
+    while(lastGenMagnet && altMof(lastGenMagnet.y) < altM && guard++ < 400) spawnBand();
+    return { count: magnets.length, topM: lastGenMagnet ? altMof(lastGenMagnet.y) : 0 };
+  },
+  get time(){ return time; }
+};
+
+/* ============================================================
+   Boot + ONE store ONEplay(원플레이) lifecycle
+   ============================================================ */
+let hostPaused = false;
+
+function bootGame(){
+  loadState();
+  applyMutedUI();
+  resize();
+  resetRun();
+  updateDom();
+  render();
+  requestAnimationFrame(frame);
+}
+
+if (window.OST) {
+  // Android 백키: 기본 동작(앱 종료 확인 팝업)을 그대로 쓰도록 소비하지 않는다.
+  OST.setBackHandler(function(){ return false; });
+  OST.on('pause', function(){
+    hostPaused = true;
+    if(actx && actx.state === 'running'){ try{ actx.suspend(); }catch(e){} }
+  });
+  OST.on('resume', function(ev){
+    hostPaused = false;
+    lastTs = 0;
+    if(ev && typeof ev.ringerSilent === 'boolean') sdkSilent = ev.ringerSilent;
+    if(!muted && !sdkSilent && actx && actx.state === 'suspended'){ try{ actx.resume().catch(() => {}); }catch(e){} }
+  });
+  OST.on('exit', function(){
+    // exit 수신 후 0.5초 안에 동기 저장(이후 종료 마무리는 SDK가 처리).
+    try{
+      save(LS.best, best); save(LS.height, bestHeightM); save(LS.combo, savedCombo);
+      save(LS.muted, muted ? '1' : '0');
+    }catch(e){}
+  });
+  OST.init().then(function(info){
+    if(info && info.raw && typeof info.raw.ringerSilent === 'boolean') sdkSilent = info.raw.ringerSilent;
+    OST.setLoadingProgress(100);
+    OST.startGame();
+    bootGame();
+    OST.preloadAds();
+  });
+} else {
+  bootGame();
+}
+
+})();
+</script>
+</body>
+</html>
