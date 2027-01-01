@@ -15,7 +15,7 @@
   --tier:#b35c00;
   --card:#fffdf6; --stroke:#dfcfb0;
   --font: Pretendard, "Noto Sans CJK KR", "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --safe-t: env(safe-area-inset-top, 0px); --safe-b: env(safe-area-inset-bottom, 0px);
+  --safe-t: max(env(safe-area-inset-top, 0px), var(--ost-sa-top, 0px)); --safe-b: max(env(safe-area-inset-bottom, 0px), var(--ost-sa-bottom, 0px));
 }
 *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
 html,body{margin:0;height:100%;background:#e9cfa4;color:var(--ink);font-family:var(--font);overflow:hidden;overscroll-behavior:none;-webkit-text-size-adjust:100%;}
@@ -372,6 +372,9 @@ button{font-family:inherit;color:inherit;}
     </div>
   </section>
 </div>
+<!-- ONE store ONEplay (원플레이) Web SDK v1.2.0 adapter — no other portal SDK is loaded -->
+<script src="onestore-config.js"></script>
+<script src="onestore-bridge.js"></script>
 <script>
 /* =====================================================================
    월급날 지갑 방어전 (Payday Slice) — single-file browser game
@@ -1284,6 +1287,15 @@ function makeBlocks(){
   return out.join('');
 }
 function retry(){ startRun(G.mode, G.practiceStage); }
+/* "다시 도전" — ONE store 전면광고 지면이 설정돼 있으면 광고를 본 뒤 새 판을 시작합니다.
+   지면 미설정/광고 실패 시에는 곧바로 다시 시작합니다(진행이 막히지 않음). */
+function requestRetry(){
+  if (adInFlight) return;
+  if (window.OST && OST.adsSupported('interstitial')){
+    adInFlight = true;
+    OST.showInterstitial().then(function(){ adInFlight = false; retry(); }, function(){ adInFlight = false; retry(); });
+  } else retry();
+}
 function toast(msg){
   EL.toast.textContent = msg;
   EL.toast.classList.remove('show'); void EL.toast.offsetWidth; EL.toast.classList.add('show');
@@ -2701,7 +2713,7 @@ function bindUI(){
   EL.btnPractice.addEventListener('click', function(){ SFX.ui(); openPractice('title'); });
   EL.btnPracClose.addEventListener('click', function(){ SFX.ui(); closePractice(); });
   EL.btnResPractice.addEventListener('click', function(){ SFX.ui(); openPractice('result'); });
-  EL.btnRetry.addEventListener('click', function(){ SFX.ui(); retry(); });
+  EL.btnRetry.addEventListener('click', function(){ SFX.ui(); requestRetry(); });
   EL.btnHome.addEventListener('click', function(){ SFX.ui(); showTitle(); });
   EL.btnCopy.addEventListener('click', function(){ copyShare(); });
   EL.btnResume.addEventListener('click', function(){ SFX.ui(); resumeGame(); });
@@ -2761,9 +2773,11 @@ function drawActiveMuk(nowMs){
 function frame(nowMs){
   var dtReal = lastFrame ? Math.min(0.06, Math.max(0, (nowMs - lastFrame) / 1000)) : 0.016;
   lastFrame = nowMs;
-  tick(dtReal);
-  render();
-  drawActiveMuk(nowMs);
+  if (!hostPaused){
+    tick(dtReal);
+    render();
+    drawActiveMuk(nowMs);
+  }
   requestAnimationFrame(frame);
 }
 
@@ -2891,12 +2905,17 @@ function bindEls(){
   EL.bannerTip = EL.banner.querySelector('.bn-tip');
   CV = EL.cv; CTX = CV.getContext('2d');
 }
-function init(){
+/* ---------------------------------------------------------------- ONE store ONEplay lifecycle */
+var hostPaused = false;   // ONE store pause 이벤트(앱 백그라운드·광고)
+var sdkSilent = false;    // ONE store ringerSilent(단말 무음 모드) — 사용자 음소거와 별개로 소리만 막는다
+var adInFlight = false;
+
+function init(prefLocale){
   bindEls();
   var savedLang = storeGet(K_LANG, null);
-  var nav = (navigator.language || navigator.userLanguage || 'ko').toLowerCase();
+  var nav = String(prefLocale || navigator.language || navigator.userLanguage || 'ko').toLowerCase();
   LANG = (savedLang === 'ko' || savedLang === 'en') ? savedLang : (nav.indexOf('ko') === 0 ? 'ko' : 'en');
-  SFX.setMuted(!!storeGet(K_MUTE, false));
+  SFX.setMuted(!!storeGet(K_MUTE, false) || sdkSilent);
   updateMuteIcon();
   computeView(false);
   bindInput(); bindUI();
@@ -2904,8 +2923,43 @@ function init(){
   showTitle();
   requestAnimationFrame(frame);
 }
-if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
-else init();
+function bootApp(prefLocale){
+  init(prefLocale);
+}
+
+if (window.OST) {
+  // Android 백키: 연습 피커 → 닫기, 플레이 중 → 일시정지, 일시정지 중 → 계속하기, 그 외는 앱 기본 동작(종료 확인 팝업).
+  OST.setBackHandler(function(){
+    if (EL.scrPractice && !EL.scrPractice.classList.contains('hidden')){ closePractice(); return true; }
+    if (G.phase === 'playing'){ pauseGame(); return true; }
+    if (G.phase === 'paused'){ resumeGame(); return true; }
+    return false;
+  });
+  OST.on('pause', function(){
+    hostPaused = true;
+    SFX.setMuted(true);
+    if (G.phase === 'playing') pauseGame();
+  });
+  OST.on('resume', function(ev){
+    hostPaused = false; lastFrame = 0;
+    if (ev && typeof ev.ringerSilent === 'boolean') sdkSilent = ev.ringerSilent;
+    SFX.setMuted(!!storeGet(K_MUTE, false) || sdkSilent);
+    updateMuteIcon();
+  });
+  OST.on('exit', function(){
+    // 기록·언어·음소거는 바뀔 때마다 localStorage에 즉시 저장되므로 여기서는 마무리만 한다.
+    try { getBest(); } catch (e){}
+  });
+  OST.init().then(function(info){
+    if (info && info.raw && typeof info.raw.ringerSilent === 'boolean') sdkSilent = info.raw.ringerSilent;
+    bootApp(info && info.locale);
+    OST.setLoadingProgress(100);
+    OST.startGame();
+    OST.preloadAds();
+  });
+} else {
+  bootApp();
+}
 
 })();
 
